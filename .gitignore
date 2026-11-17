@@ -30,47 +30,14 @@ dist-ssr
 # miscellaneous
 /scripts
 
-# Keep project READMEs + manager reports + backend docs; ignore other local notes
+# Markdown: ignore by default, then allow structured documentation + manager reports
 *.md
 !README.md
 !backend/README.md
 !backend/docs/**/*.md
-!docs/QMIS_FINAL_BUG_CLOSURE_REPORT.md
-!docs/QMIS_P1_SECURITY_FIX_REPORT.md
-!docs/QMIS_REMAINING_P1_IMPLEMENTATION_REPORT.md
-!docs/QMIS_MAINTENANCE_HOUSEKEEPING_ROLE_AUDIT.md
-!docs/QMIS_MAINTENANCE_ROLE_IMPLEMENTATION_REPORT.md
-!docs/QMIS_HK_MAINTENANCE_DOCUMENT_COVERAGE.md
-!docs/QMIS_HK_MAINTENANCE_FULL_IMPLEMENTATION_AUDIT.md
+!docs/**/*.md
 !reports/daily-work-report.md
 !reports/testing-report.md
-!reports/QMIS-ERP-Full-Panel-Test-Guide.md
-!reports/QMIS-ERP-Module-Flow-Test-Guide.md
-!reports/QMIS-ERP-Linked-Module-Flow-Test-Guide.md
-!reports/QMIS-ERP-Journey-Flow-Testing-Report-20oct.md
-!reports/QMIS-ERP-Tester-Journey-Flow-20oct.md
-!reports/QMIS-ERP-Teammate-Leftover-Ops-Prompt-20oct.md
-!reports/CURSOR-CONTINUE-PROMPT-20oct.md
-!reports/QMIS_ERP_Comprehensive_Testing_Report.md
-!reports/QMIS_ERP_Academic_Workflow_and_Testing_Guide.md
-!QMIS_ERP_FINAL_PENDING_REQUIREMENTS.md
-!QMIS_ERP_PRODUCTION_READINESS_REPORT.md
-!QMIS_ERP_COMPLETE_SYSTEM_AUDIT_REPORT.md
-!REMAINING_MODULES_IMPLEMENTATION_REPORT.md
-!QMIS_ERP_DATABASE_SETUP_AND_WRITE_FLOW.md
-!QMIS_ERP_ACADEMIC_MODULE_USER_GUIDE_AND_FLOW_AUDIT.md
-!docs/QMIS_Staff_Reconciliation_Report.md
-!docs/QMIS_Staff_Live_Provision_DryRun.md
-!docs/QMIS_Staff_Live_Provision_Result.md
-!docs/QMIS_Academic_Workflow_User_Manual.md
-!docs/QMIS_Class_Section_Catalog_Consistency_Audit.md
-!docs/QMIS_Full_Role_Module_Workflow_Audit.md
-!docs/QMIS_Class_Section_Leave_Permission_Audit.md
-!docs/QMIS_End_to_End_Academic_Examination_Results_Audit.md
-!docs/QMIS_Academic_Workflow_Gap_Fix_Report.md
-!docs/QMIS_FileRoom_CCTV_PRO_Portal_Audit.md
-!docs/QMIS_PRO_Portal_Build_Guide.md
-!docs/QMIS_Store_Gatekeeper_Workflow_API_Audit.md
 !local/credentials/README.md
 
 # Local credential / seed dumps must never be committed
@@ -84,13 +51,15 @@ backend/local/
 # Staff / academic credential handoffs must never be committed
 docs/**/*Credentials*.xlsx
 docs/**/*credentials*.xlsx
-docs/Staff Name*.xlsx
-docs/__pycache__/
+docs/**/Staff Name*
+docs/**/*Staff_Login*
+docs/**/*Credential*
 Queen_Mira_Staff_Login_Credentials*.xlsx
 *Staff_Login_Credentials*.xlsx
 **/irulappan-role-accounts.json
 **/hk-kausik-aarthy-reissue.json
 **/ops-managers-reissue.json
+local/client_data_audit/
 
 # Python / FastAPI backend
 backend/.venv/
@@ -109,11 +78,14 @@ backend/*.sqlite3
 backend/qmis_erp.db
 backend/uploads/
 
-# Word lock / temp / lock-workaround copies (SoT remains the non-unlocked .docx)
+# Word lock / temp / lock-workaround copies
 ~$*
 *.docx.tmp
 *.unlocked.docx
-erp complete documentation/*.docx.tmp
 
 backend/_audit_results.json
+docs/__pycache__/
+docs/_organise_repo_docs.py
 
+# Local audit extract dumps (if recreated)
+docs/_audit_extracts/

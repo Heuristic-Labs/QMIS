@@ -34,7 +34,9 @@ from app.services.staff_login_provision import (  # noqa: E402
 )
 
 HR_SEED = REPO_ROOT / "src" / "Pages" / "HR" / "domain" / "hrSeed.js"
-REPORT_PATH = REPO_ROOT / "docs" / "QMIS_Staff_Reconciliation_Report.md"
+REPORT_PATH = (
+    REPO_ROOT / "docs" / "08_Audit_And_Reports" / "Historical_Audits" / "Staff_Reconciliation_Report.md"
+)
 ISOLATED_DB = BACKEND_ROOT / "local" / "staff_provision_isolated.sqlite3"
 HANDOFF = REPO_ROOT / "local" / "credentials" / "queen-mira-staff-logins-isolated.json"
 

@@ -8,10 +8,16 @@ The React frontend lives at the **repo root**. This `backend/` folder is the API
 
 ### Team docs (start here)
 
+Backend narrative docs moved under the repo docs tree:
+
 | Doc | Purpose |
 |---|---|
-| [docs/TEAM_ROADMAP.md](docs/TEAM_ROADMAP.md) | You vs partner — where each person starts |
-| [docs/API_BACKLOG.md](docs/API_BACKLOG.md) | Priority APIs mapped to folders |
+| [Architecture Overview](../docs/03_Technical_Documentation/Backend/Architecture_Overview.md) | Backend architecture |
+| [API Backlog](../docs/03_Technical_Documentation/Backend/API_Backlog.md) | Priority APIs |
+| [Team Roadmap](../docs/03_Technical_Documentation/Backend/Team_Roadmap.md) | Ownership / starting points |
+| [Docs index](../docs/README.md) | Full documentation map |
+
+Local pointer: [docs/README.md](docs/README.md).
 
 HR starter APIs (partner): `/api/v1/hr/employees` — see Swagger tag **hr**.
 

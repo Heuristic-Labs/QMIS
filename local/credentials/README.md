@@ -2,6 +2,8 @@
 
 Files written here (for example `queen-mira-staff-logins-live.json` and `Queen_Mira_Staff_Login_Credentials.xlsx`) contain **temporary passwords** for newly provisioned Queen Mira staff accounts.
 
+Historical spreadsheets / prep CSVs relocated during documentation organisation live under `local/credentials/archive/` (also gitignored). Treat them as sensitive.
+
 ## Rules
 
 1. Do **not** commit anything in this folder except this README.

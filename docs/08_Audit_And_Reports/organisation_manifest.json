@@ -1,0 +1,969 @@
+{
+  "moved": [
+    {
+      "src": "QMIS_ERP_FINAL_PENDING_REQUIREMENTS.md",
+      "dest": "docs\\01_Client_Requirements\\Functional_Requirements\\Final_Pending_Requirements.md",
+      "action": "move",
+      "reason": "root_doc_to_docs"
+    },
+    {
+      "src": "QMIS_ERP_FINAL_PENDING_REQUIREMENTS.pdf",
+      "dest": "docs\\01_Client_Requirements\\Functional_Requirements\\Final_Pending_Requirements.pdf",
+      "action": "move",
+      "reason": "root_doc_to_docs"
+    },
+    {
+      "src": "QMIS_ERP_PRODUCTION_READINESS_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Release_Reports\\Production_Readiness_Report.md",
+      "action": "move",
+      "reason": "root_doc_to_docs"
+    },
+    {
+      "src": "QMIS_ERP_COMPLETE_SYSTEM_AUDIT_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Historical_Audits\\Complete_System_Audit_Report.md",
+      "action": "move",
+      "reason": "root_doc_to_docs"
+    },
+    {
+      "src": "QMIS_ERP_DATABASE_SETUP_AND_WRITE_FLOW.md",
+      "dest": "docs\\03_Technical_Documentation\\Database_Setup_And_Write_Flow.md",
+      "action": "move",
+      "reason": "root_doc_to_docs"
+    },
+    {
+      "src": "QMIS_ERP_ACADEMIC_MODULE_USER_GUIDE_AND_FLOW_AUDIT.md",
+      "dest": "docs\\04_Role_Workflows\\Academic_Roles\\Academic_Module_User_Guide_And_Flow_Audit.md",
+      "action": "move",
+      "reason": "root_doc_to_docs"
+    },
+    {
+      "src": "REMAINING_MODULES_IMPLEMENTATION_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Implementation_Reports\\Remaining_Modules_Implementation_Report.md",
+      "action": "move",
+      "reason": "root_doc_to_docs"
+    },
+    {
+      "src": "docs\\QMIS_Client_Data_Insert_Requirements.md",
+      "dest": "docs\\01_Client_Requirements\\Functional_Requirements\\Client_Data_Insert_Requirements.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Client_Data_Share_Request_Message.md",
+      "dest": "docs\\01_Client_Requirements\\Client_Approvals\\Client_Data_Share_Request_Message.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Documentation_Update_Proposal.md",
+      "dest": "docs\\01_Client_Requirements\\Client_Approvals\\Documentation_Update_Proposal.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Role_Permission_Matrix_Proposed.md",
+      "dest": "docs\\01_Client_Requirements\\Role_Requirements\\Role_Permission_Matrix_Proposed.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_CREATE_RECEIVE_PERMISSION_MATRIX.md",
+      "dest": "docs\\01_Client_Requirements\\Role_Requirements\\Create_Receive_Permission_Matrix.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_ROLE_WORKFLOW_GAP_MATRIX.md",
+      "dest": "docs\\01_Client_Requirements\\Role_Requirements\\Role_Workflow_Gap_Matrix.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Academic_Workflow_User_Manual.md",
+      "dest": "docs\\02_Product_Documentation\\Feature_Documentation\\Academic_Workflow_User_Manual.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_ERP_Overall_Client_User_Manual.docx",
+      "dest": "docs\\02_Product_Documentation\\Feature_Documentation\\Overall_Client_User_Manual.docx",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_ERP_Overall_Client_User_Manual.pdf",
+      "dest": "docs\\02_Product_Documentation\\Feature_Documentation\\Overall_Client_User_Manual.pdf",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_PRO_Portal_Build_Guide.md",
+      "dest": "docs\\02_Product_Documentation\\Feature_Documentation\\PRO_Portal_Build_Guide.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_BACKEND_INTEGRATION_REPORT.md",
+      "dest": "docs\\03_Technical_Documentation\\Backend_Integration_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_REGISTER_FALLBACK_INVENTORY.md",
+      "dest": "docs\\03_Technical_Documentation\\Register_Fallback_Inventory.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_SEARCH_EXPORT_NAVIGATION_AUDIT.md",
+      "dest": "docs\\03_Technical_Documentation\\Search_Export_Navigation_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Doc_Code_Traceability_Matrix.md",
+      "dest": "docs\\03_Technical_Documentation\\Doc_Code_Traceability_Matrix.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Doc_Code_CrossCheck_Discrepancy_Report.md",
+      "dest": "docs\\03_Technical_Documentation\\Doc_Code_CrossCheck_Discrepancy_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Full_Role_Module_Workflow_Audit.md",
+      "dest": "docs\\04_Role_Workflows\\Full_Role_Module_Workflow_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Admin_SuperAdmin_Workflow_Audit.md",
+      "dest": "docs\\04_Role_Workflows\\Administration_Roles\\Admin_SuperAdmin_Workflow_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_FileRoom_CCTV_PRO_Portal_Audit.md",
+      "dest": "docs\\04_Role_Workflows\\Operations_Roles\\FileRoom_CCTV_PRO_Portal_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Store_Gatekeeper_Workflow_API_Audit.md",
+      "dest": "docs\\04_Role_Workflows\\Operations_Roles\\Store_Gatekeeper_Workflow_API_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_MAINTENANCE_HOUSEKEEPING_ROLE_AUDIT.md",
+      "dest": "docs\\04_Role_Workflows\\Operations_Roles\\Maintenance_Housekeeping_Role_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_MAINTENANCE_ROLE_IMPLEMENTATION_REPORT.md",
+      "dest": "docs\\04_Role_Workflows\\Operations_Roles\\Maintenance_Role_Implementation_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_HK_MAINTENANCE_DOCUMENT_COVERAGE.md",
+      "dest": "docs\\04_Role_Workflows\\Operations_Roles\\HK_Maintenance_Document_Coverage.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_HK_MAINTENANCE_FULL_IMPLEMENTATION_AUDIT.md",
+      "dest": "docs\\04_Role_Workflows\\Operations_Roles\\HK_Maintenance_Full_Implementation_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Academic_Workflow_Gap_Fix_Report.md",
+      "dest": "docs\\04_Role_Workflows\\Academic_Roles\\Academic_Workflow_Gap_Fix_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Class_Section_Catalog_Consistency_Audit.md",
+      "dest": "docs\\04_Role_Workflows\\Academic_Roles\\Class_Section_Catalog_Consistency_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Class_Section_Leave_Permission_Audit.md",
+      "dest": "docs\\04_Role_Workflows\\Academic_Roles\\Class_Section_Leave_Permission_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_End_to_End_Academic_Examination_Results_Audit.md",
+      "dest": "docs\\04_Role_Workflows\\Academic_Roles\\End_to_End_Academic_Examination_Results_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Module1_Class_Teacher_Allocation_Audit.md",
+      "dest": "docs\\04_Role_Workflows\\Academic_Roles\\Module1_Class_Teacher_Allocation_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Module2_Timetable_Audit.md",
+      "dest": "docs\\04_Role_Workflows\\Academic_Roles\\Module2_Timetable_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Finance_Academic_Integration_Audit.md",
+      "dest": "docs\\04_Role_Workflows\\Finance_Roles\\Finance_Academic_Integration_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_BROWSER_UAT_EVIDENCE.md",
+      "dest": "docs\\06_Testing_And_QA\\Browser_UAT_Evidence.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_FINAL_P0_BROWSER_UAT_REPORT.md",
+      "dest": "docs\\06_Testing_And_QA\\Final_P0_Browser_UAT_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\CENTRAL_AND_DEPARTMENT_ROLE_PORTAL_UAT.md",
+      "dest": "docs\\06_Testing_And_QA\\Central_And_Department_Role_Portal_UAT.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\ROLE_BY_ROLE_BROWSER_AND_PERMISSION_UAT.md",
+      "dest": "docs\\06_Testing_And_QA\\Role_By_Role_Browser_And_Permission_UAT.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\ROLE_BY_ROLE_LOGIN_AND_ACCESS_VERIFICATION.md",
+      "dest": "docs\\06_Testing_And_QA\\Role_By_Role_Login_And_Access_Verification.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_P0_REGRESSION_TEST_EVIDENCE.md",
+      "dest": "docs\\06_Testing_And_QA\\P0_Regression_Test_Evidence.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_FINAL_REGRESSION_REPORT.md",
+      "dest": "docs\\06_Testing_And_QA\\Final_Regression_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_UAT_Cleanup_Review_A_B.md",
+      "dest": "docs\\06_Testing_And_QA\\UAT_Cleanup_Review_A_B.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_UAT_Isolated_Rehearsal_Blocker.md",
+      "dest": "docs\\06_Testing_And_QA\\UAT_Isolated_Rehearsal_Blocker.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_UAT_Seeded_Accounts_and_Role_Journeys.docx",
+      "dest": "docs\\06_Testing_And_QA\\UAT_Seeded_Accounts_and_Role_Journeys.docx",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\PRODUCTION_CLIENT5_ECS_PREFLIGHT_REPORT.md",
+      "dest": "docs\\07_Deployment_And_DevOps\\Production_Client5_ECS_Preflight_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\PRODUCTION_DB_AUTHENTICATION_DIAGNOSIS.md",
+      "dest": "docs\\07_Deployment_And_DevOps\\Production_DB_Authentication_Diagnosis.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_AWS_OIDC_Live_Remap_Audit.md",
+      "dest": "docs\\07_Deployment_And_DevOps\\AWS_OIDC_Live_Remap_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Post_Deploy_Missing_Login_Roles_Investigation.md",
+      "dest": "docs\\07_Deployment_And_DevOps\\Post_Deploy_Missing_Login_Roles_Investigation.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_PRODUCTION_8_STAFF_ACCOUNT_SYNC_REPORT.md",
+      "dest": "docs\\07_Deployment_And_DevOps\\Production_8_Staff_Account_Sync_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Phase2_Live_Account_Recovery_DryRun.md",
+      "dest": "docs\\07_Deployment_And_DevOps\\Phase2_Live_Account_Recovery_DryRun.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Live_Account_Recovery_Auth_Role_Audit.md",
+      "dest": "docs\\07_Deployment_And_DevOps\\Live_Account_Recovery_Auth_Role_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Live_PRM_Auth_Verification_Audit.md",
+      "dest": "docs\\07_Deployment_And_DevOps\\Live_PRM_Auth_Verification_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Dummy_Student_Cleanup_DryRun.md",
+      "dest": "docs\\07_Deployment_And_DevOps\\Dummy_Student_Cleanup_DryRun.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_P1_SECURITY_FIX_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Security_Audit\\P1_Security_Fix_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_FINAL_P0_FINANCIAL_SECURITY_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Security_Audit\\Final_P0_Financial_Security_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_ROLE_PERMISSION_VERIFICATION.md",
+      "dest": "docs\\08_Audit_And_Reports\\Security_Audit\\Role_Permission_Verification.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_P0_STABILISATION_IMPLEMENTATION_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Implementation_Reports\\P0_Stabilisation_Implementation_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_REMAINING_P1_IMPLEMENTATION_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Implementation_Reports\\Remaining_P1_Implementation_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_AUDIT_MODULE_P0_WORKFLOW_IMPLEMENTATION_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Implementation_Reports\\Audit_Module_P0_Workflow_Implementation_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_STORE_LIBRARY_TC_SLICE_IMPLEMENTATION_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Implementation_Reports\\Store_Library_TC_Slice_Implementation_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_FINAL_BUG_CLOSURE_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Issue_Tracking\\Final_Bug_Closure_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_MASTER_ISSUE_CLOSURE_REPORT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Issue_Tracking\\Master_Issue_Closure_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_43_ISSUE_IMPLEMENTATION_MATRIX.md",
+      "dest": "docs\\08_Audit_And_Reports\\Issue_Tracking\\Issue_43_Implementation_Matrix.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_REMAINING_WORK_MASTER_AUDIT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Issue_Tracking\\Remaining_Work_Master_Audit.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_FINAL_P0_RELEASE_READINESS.md",
+      "dest": "docs\\08_Audit_And_Reports\\Release_Reports\\Final_P0_Release_Readiness.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_FULL_REGRESSION_TRIAGE_RELEASE_READINESS.md",
+      "dest": "docs\\08_Audit_And_Reports\\Release_Reports\\Full_Regression_Triage_Release_Readiness.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Irulappan_Role_Access_Release_Report.md",
+      "dest": "docs\\08_Audit_And_Reports\\Release_Reports\\Irulappan_Role_Access_Release_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Staff_Reconciliation_Report.md",
+      "dest": "docs\\08_Audit_And_Reports\\Historical_Audits\\Staff_Reconciliation_Report.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Staff_Live_Provision_DryRun.md",
+      "dest": "docs\\08_Audit_And_Reports\\Historical_Audits\\Staff_Live_Provision_DryRun.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "docs\\QMIS_Staff_Live_Provision_Result.md",
+      "dest": "docs\\08_Audit_And_Reports\\Historical_Audits\\Staff_Live_Provision_Result.md",
+      "action": "move",
+      "reason": "docs_reclassify"
+    },
+    {
+      "src": "backend\\docs\\ARCHITECTURE_OVERVIEW.md",
+      "dest": "docs\\03_Technical_Documentation\\Backend\\Architecture_Overview.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\DATABASE_ARCHITECTURE_RULES.md",
+      "dest": "docs\\03_Technical_Documentation\\Database_Architecture.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\DATABASE_INTEGRATION_AUDIT.md",
+      "dest": "docs\\03_Technical_Documentation\\Backend\\Database_Integration_Audit.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\FRONTEND_INTEGRATION.md",
+      "dest": "docs\\03_Technical_Documentation\\Frontend_Integration.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\API_BACKLOG.md",
+      "dest": "docs\\03_Technical_Documentation\\Backend\\API_Backlog.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\API_SOT_CUTOVER.md",
+      "dest": "docs\\03_Technical_Documentation\\Backend\\API_SOT_Cutover.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\MODULE_DOMAIN_MAPPING.md",
+      "dest": "docs\\03_Technical_Documentation\\Backend\\Module_Domain_Mapping.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\REQUIREMENTS.md",
+      "dest": "docs\\01_Client_Requirements\\Functional_Requirements\\Backend_Requirements_Notes.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\ADMISSIONS_ANALYSIS.md",
+      "dest": "docs\\03_Technical_Documentation\\Backend\\Admissions_Analysis.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\FINANCE_ANALYSIS.md",
+      "dest": "docs\\03_Technical_Documentation\\Backend\\Finance_Analysis.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\ADMINISTRATOR_MODULE_AUDIT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Historical_Audits\\Administrator_Module_Audit.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\SYSTEM_STABILITY_AUDIT_15OCT.md",
+      "dest": "docs\\08_Audit_And_Reports\\Historical_Audits\\System_Stability_Audit_15Oct.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\TEAM_ROADMAP.md",
+      "dest": "docs\\03_Technical_Documentation\\Backend\\Team_Roadmap.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "backend\\docs\\PRM_NEXT_STEPS.md",
+      "dest": "docs\\03_Technical_Documentation\\Backend\\PRM_Next_Steps.md",
+      "action": "move",
+      "reason": "backend_docs_to_docs"
+    },
+    {
+      "src": "reports\\QMIS-ERP-Linked-Module-Flow-Test-Guide.md",
+      "dest": "docs\\06_Testing_And_QA\\Linked_Module_Flow_Test_Guide.md",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\QMIS-ERP-Journey-Flow-Testing-Report-20oct.md",
+      "dest": "docs\\06_Testing_And_QA\\Journey_Flow_Testing_Report_20oct.md",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\QMIS-ERP-Tester-Journey-Flow-20oct.md",
+      "dest": "docs\\06_Testing_And_QA\\Tester_Journey_Flow_20oct.md",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\QMIS-ERP-Tester-Journey-Flow-20oct.pdf",
+      "dest": "docs\\06_Testing_And_QA\\Tester_Journey_Flow_20oct.pdf",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\QMIS_ERP_Comprehensive_Testing_Report.md",
+      "dest": "docs\\06_Testing_And_QA\\Comprehensive_Testing_Report.md",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\QMIS_ERP_Academic_Workflow_and_Testing_Guide.md",
+      "dest": "docs\\06_Testing_And_QA\\Academic_Workflow_And_Testing_Guide.md",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\academic-workflow-browser-uat-2026-10-28.md",
+      "dest": "docs\\06_Testing_And_QA\\Test_Evidence\\Academic_Workflow_Browser_UAT_2026_10_28.md",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\whatsapp-checklist-closure.md",
+      "dest": "docs\\08_Audit_And_Reports\\Issue_Tracking\\WhatsApp_Checklist_Closure.md",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\QMIS-ERP-Teammate-Leftover-Ops-Prompt-20oct.md",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Agent_Prompts\\Teammate_Leftover_Ops_Prompt_20oct.md",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\QMIS-ERP-Teammate-Leftover-Ops-Prompt-20oct.pdf",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Agent_Prompts\\Teammate_Leftover_Ops_Prompt_20oct.pdf",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\CURSOR-CONTINUE-PROMPT-20oct.md",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Agent_Prompts\\Cursor_Continue_Prompt_20oct.md",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "reports\\_build_journey_handout_pdfs.py",
+      "dest": "docs\\99_Archive\\Scripts\\build_journey_handout_pdfs.py",
+      "action": "move",
+      "reason": "reports_reclassify"
+    },
+    {
+      "src": "_auth_fix_verify_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_auth_fix_verify_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_catalog_pytest_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_catalog_pytest_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_crashfix_frontend_build_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_crashfix_frontend_build_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_crashfix_pytest_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_crashfix_pytest_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_crashfix_static_guard_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_crashfix_static_guard_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_finance_audit_build_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_finance_audit_build_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_finance_audit_pytest_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_finance_audit_pytest_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_frontend_build_catalog_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_frontend_build_catalog_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_frontend_build_gap_fix_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_frontend_build_gap_fix_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_frontend_build_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_frontend_build_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_frontend_build_pg8000_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_frontend_build_pg8000_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_frontend_build_schedule_fix_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_frontend_build_schedule_fix_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_frontend_build_uat_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_frontend_build_uat_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_gap_fix_pytest_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_gap_fix_pytest_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_marks_schema_pytest_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_marks_schema_pytest_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_pr_frontend_build_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_pr_frontend_build_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_pr_pytest_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_pr_pytest_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_pytest_full_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_pytest_full_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_pytest_full_out2.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_pytest_full_out2.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_pytest_full_out3.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_pytest_full_out3.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_pytest_full_schedule_fix_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_pytest_full_schedule_fix_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_role_portal_pytest_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_role_portal_pytest_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_stabilization_pytest_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_stabilization_pytest_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_uat_regression_pytest_out.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_uat_regression_pytest_out.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "_verify_npm_build.txt",
+      "dest": "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs\\_verify_npm_build.txt",
+      "action": "move",
+      "reason": "root_build_log"
+    },
+    {
+      "src": "docs\\_build_overall_client_user_manual.py",
+      "dest": "docs\\99_Archive\\Scripts\\_build_overall_client_user_manual.py",
+      "action": "move",
+      "reason": "docs_helper_script"
+    },
+    {
+      "src": "docs\\_import_staff_to_hr_seed.py",
+      "dest": "docs\\99_Archive\\Scripts\\_import_staff_to_hr_seed.py",
+      "action": "move",
+      "reason": "docs_helper_script"
+    },
+    {
+      "src": "Queen_Mira_Staff_Login_Credentials_CLIENT (2).xlsx",
+      "dest": "local\\credentials\\archive\\Queen_Mira_Staff_Login_Credentials_CLIENT (2).xlsx",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "docs\\QMIS_Academic_Login_Credentials.xlsx",
+      "dest": "local\\credentials\\archive\\QMIS_Academic_Login_Credentials.xlsx",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "docs\\QMIS_Staff_Credential_Prep.csv",
+      "dest": "local\\credentials\\archive\\QMIS_Staff_Credential_Prep.csv",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "docs\\QMIS_Staff_Credential_Prep.md",
+      "dest": "local\\credentials\\archive\\QMIS_Staff_Credential_Prep.md",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "docs\\QMIS_Staff_Credential_Prep_summary.json",
+      "dest": "local\\credentials\\archive\\QMIS_Staff_Credential_Prep_summary.json",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "docs\\Staff Name mail id and phone no (1).xlsx",
+      "dest": "local\\credentials\\archive\\Staff Name mail id and phone no (1).xlsx",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "docs\\Staff Name mail id and phone no (2).xlsx",
+      "dest": "local\\credentials\\archive\\Staff Name mail id and phone no (2).xlsx",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "docs\\QMIS_Staff_Import_Summary.json",
+      "dest": "local\\credentials\\archive\\QMIS_Staff_Import_Summary.json",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "docs\\QMIS_Staff_Live_Provision_DryRun_summary.json",
+      "dest": "local\\credentials\\archive\\QMIS_Staff_Live_Provision_DryRun_summary.json",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "erp complete documentation\\client rivew",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\client rivew",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\cred.txt",
+      "dest": "local\\credentials\\archive\\erp_complete_documentation\\cred.txt",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "erp complete documentation\\erp complete documentation",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\erp complete documentation",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\ERP Documentation \u2013 1. Academics Department (1).pdf",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\ERP Documentation \u2013 1. Academics Department (1).pdf",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\ERP Documentation \u2013 2. Non-Academics Department.pdf",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\ERP Documentation \u2013 2. Non-Academics Department.pdf",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\ERP Documentation \u2013 3. HR Department.pdf",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\ERP Documentation \u2013 3. HR Department.pdf",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\ERP Documentation \u2013 4. Finance Department.pdf",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\ERP Documentation \u2013 4. Finance Department.pdf",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\ERP Documentation \u2013 5. Audit Department (1).pdf",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\ERP Documentation \u2013 5. Audit Department (1).pdf",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\QMIS-ERP-Requirements.pdf",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\QMIS-ERP-Requirements.pdf",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\QMIS-ERP-Role-Module-Status.docx",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\QMIS-ERP-Role-Module-Status.docx",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\QMIS-ERP-Role-Module-Status.review.17oct-laptop-sync.docx",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\QMIS-ERP-Role-Module-Status.review.17oct-laptop-sync.docx",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\QMIS-ERP-Role-Module-Status.updated.18oct-accounthead-wire.docx",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\QMIS-ERP-Role-Module-Status.updated.18oct-accounthead-wire.docx",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\QMIS-ERP-Teammate-Leftover-Ops-Prompt-20oct.pdf",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\QMIS-ERP-Teammate-Leftover-Ops-Prompt-20oct.pdf",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\QMIS-ERP-Tester-Journey-Flow-20oct.pdf",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\QMIS-ERP-Tester-Journey-Flow-20oct.pdf",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\QMIS_Staff_Credential_Prep.csv",
+      "dest": "local\\credentials\\archive\\erp_complete_documentation\\QMIS_Staff_Credential_Prep.csv",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "erp complete documentation\\QMIS_Staff_Credential_Prep_ALL_120.csv",
+      "dest": "local\\credentials\\archive\\erp_complete_documentation\\QMIS_Staff_Credential_Prep_ALL_120.csv",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "erp complete documentation\\QMIS_Staff_Credential_Prep_sanitized.csv",
+      "dest": "local\\credentials\\archive\\erp_complete_documentation\\QMIS_Staff_Credential_Prep_sanitized.csv",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "erp complete documentation\\Queen_Mira_Staff_Login_Credentials_CLIENT (4).xlsx",
+      "dest": "local\\credentials\\archive\\erp_complete_documentation\\Queen_Mira_Staff_Login_Credentials_CLIENT (4).xlsx",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "erp complete documentation\\Queen_Mira_Staff_Login_Credentials_CLIENT (5).xlsx",
+      "dest": "local\\credentials\\archive\\erp_complete_documentation\\Queen_Mira_Staff_Login_Credentials_CLIENT (5).xlsx",
+      "action": "move",
+      "reason": "credential_local_archive"
+    },
+    {
+      "src": "erp complete documentation\\refrence doc",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\refrence doc",
+      "action": "move",
+      "reason": "client_source_pack"
+    },
+    {
+      "src": "erp complete documentation\\Role-Panel-Interlink-Flows.docx",
+      "dest": "docs\\01_Client_Requirements\\Client_Source_PDFs\\erp_complete_documentation\\Role-Panel-Interlink-Flows.docx",
+      "action": "move",
+      "reason": "client_source_pack"
+    }
+  ],
+  "skipped": [],
+  "created_dirs": [
+    "docs\\01_Client_Requirements\\Functional_Requirements",
+    "docs\\01_Client_Requirements\\Non_Functional_Requirements",
+    "docs\\01_Client_Requirements\\Role_Requirements",
+    "docs\\01_Client_Requirements\\Module_Requirements",
+    "docs\\01_Client_Requirements\\Client_Approvals",
+    "docs\\01_Client_Requirements\\Client_Source_PDFs",
+    "docs\\02_Product_Documentation\\Feature_Documentation",
+    "docs\\03_Technical_Documentation",
+    "docs\\03_Technical_Documentation\\Backend",
+    "docs\\04_Role_Workflows\\Academic_Roles",
+    "docs\\04_Role_Workflows\\Administration_Roles",
+    "docs\\04_Role_Workflows\\Finance_Roles",
+    "docs\\04_Role_Workflows\\Operations_Roles",
+    "docs\\04_Role_Workflows\\Management_Roles",
+    "docs\\05_Daily_Process_Documentation",
+    "docs\\06_Testing_And_QA\\Test_Evidence",
+    "docs\\07_Deployment_And_DevOps",
+    "docs\\08_Audit_And_Reports\\Security_Audit",
+    "docs\\08_Audit_And_Reports\\Implementation_Reports",
+    "docs\\08_Audit_And_Reports\\Issue_Tracking",
+    "docs\\08_Audit_And_Reports\\Release_Reports",
+    "docs\\08_Audit_And_Reports\\Historical_Audits",
+    "docs\\08_Audit_And_Reports\\Archive_Local_Build_Logs",
+    "docs\\08_Audit_And_Reports\\Archive_Agent_Prompts",
+    "docs\\99_Archive\\Scripts",
+    "docs\\99_Archive\\Misc"
+  ]
+}

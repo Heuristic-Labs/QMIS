@@ -8,6 +8,25 @@ New days go at the top. Older days stay below so the history is in one file.
 
 ---
 
+## 17 November 2026 — Docs organisation + cleanup checkpoint
+
+**Status:** Local only after production push `38e535b`. Doc reorganisation + conservative delete of 29 generated dumps. **Cleanup checkpoint locked** — no further deletes without per-file verification.
+
+### Checkpoint lock
+- Do not delete more files unless a specific path is re-verified as unnecessary.
+- Before next production push: fresh `npm run build`, full backend pytest, and browser UAT.
+
+### Pre-push verification at checkpoint
+- `npm run build`: **PASS**
+- Full pytest after doc moves: **1030 passed** / 1 failed (`test_staff_reconciliation` — import/xlsx paths moved)
+- Fix: restored `docs/_import_staff_to_hr_seed.py`; Excel archive fallback; reconciliation report path updated
+- Full pytest re-run: **1031 passed**, 35 skipped, **0 failed**
+- Browser UAT (isolated SQLite + Vite `:5180`): **7/7 PASS** — HK/Canteen save, HomeFun upload control, gate-pass search (gatekeeper + PRM). Script/results under `backend/local/uat/checkpoint_browser_uat_*`
+- Historical `docs/_audit_extracts` UAT scripts were already missing from disk (untracked); not deleted in this pass
+- **No commit / push** — cleanup checkpoint remains local until an explicit production push is requested
+
+---
+
 ## 17 November 2026 — Remaining partial closure (HK/Canteen, #34, #38a, #42)
 
 **Status:** Local implementation and testing only. No commit, push, deploy or production data change. Stash `wip-before-heuristic-main-ff` preserved; HEAD remains `02589d4`.

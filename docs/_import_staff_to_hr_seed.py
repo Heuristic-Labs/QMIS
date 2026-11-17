@@ -8,7 +8,12 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-XLSX = ROOT / "docs" / "Staff Name mail id and phone no (1).xlsx"
+# Roster Excel is sensitive and lives under local credentials archive (gitignored).
+_XLSX_CANDIDATES = (
+    ROOT / "docs" / "Staff Name mail id and phone no (1).xlsx",
+    ROOT / "local" / "credentials" / "archive" / "Staff Name mail id and phone no (1).xlsx",
+)
+XLSX = next((path for path in _XLSX_CANDIDATES if path.is_file()), _XLSX_CANDIDATES[0])
 HR_SEED = ROOT / "src" / "Pages" / "HR" / "domain" / "hrSeed.js"
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
