@@ -27,6 +27,12 @@ New days go at the top. Older days stay below so the history is in one file.
 ### Tests (this day)
 - Focused suites for department requests, file fields, gate-pass approvals, and frontend static checks were green after a lesson-plan static assertion was updated for attachment-before-submit.
 - Full suite: **1031 passed**, 35 skipped, 0 failed (see `reports/testing-report.md`).
+- Frontend `npm run build`: **PASS**.
+- Security/authz slice (P1 isolation, receipts, tickets, stationery, gate pass, fee gate): **61 passed**.
+
+### Git gate (evening) — local commit only; push blocked
+- Local commit created: `e5b9989` on `main` (parent `02589d4`). Stash `wip-before-heuristic-main-ff` intact.
+- **Push NOT performed.** Remote `heuristic` (`https://github.com/Heuristic-Labs/QMIS.git`) `main` has workflow `.github/workflows/deploy-aws-ecs.yml` that deploys to AWS ECS production on every push to `main`. Separate deployment approval is required before `git push heuristic main`.
 
 ---
 
