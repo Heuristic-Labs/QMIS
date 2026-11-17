@@ -1,4 +1,6 @@
 import React from 'react'
+import LostFoundRegister from '../Common/demoDomain/LostFoundRegister'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/JointDirector/Dashboard/Dashboard'
 import { TaskManagementRoutes } from '../Common/TaskManagement/TaskManagementRoutes'
@@ -37,6 +39,8 @@ const JointDirectorRoutes = () => {
             <Route path="/joint-director/broadcast/add-broadcast" element={<AddAnnouncement />} />
             <Route path="/joint-director/broadcast/view-broadcast/:id" element={<ViewAnnouncement />} />
             <Route path="*" element={<Navigate to="/joint-director/dashboard" replace />} />
+            {staffCommonRoutes('/joint-director', 'jointDirector', 'Joint Director', { leaveKey: 'jointdirector' })}
+            <Route path="/joint-director/lost-found" element={<LostFoundRegister />} />
         </ReactRoutes>
     )
 }

@@ -238,6 +238,12 @@ const CreateClassTimetable = () => {
                                         {teacher.name}{teacher.email ? ` (${teacher.email})` : ''}
                                     </option>
                                 ))}
+                                {form.ownerTeacherId && !teachers.some((t) => t.employeeId === form.ownerTeacherId) ? (
+                                    <option value={form.ownerTeacherId}>
+                                        {form.ownerTeacherName || form.ownerTeacherId}
+                                        {form.ownerTeacherEmail ? ` (${form.ownerTeacherEmail})` : ''}
+                                    </option>
+                                ) : null}
                             </select>
                             <p className='text-xs text-[#667085]'>This timetable ID belongs to the selected teacher.</p>
                         </div>
@@ -276,6 +282,9 @@ const CreateClassTimetable = () => {
                                 {TERMS.map((term) => (
                                     <option key={term} value={term}>{term}</option>
                                 ))}
+                                {form.term && !TERMS.includes(form.term) ? (
+                                    <option value={form.term}>{form.term}</option>
+                                ) : null}
                             </select>
                         </div>
                     </div>

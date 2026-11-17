@@ -9,7 +9,7 @@ import {
     statusBadgeColor,
 } from '../libraryData'
 
-const IssuedBooks = () => {
+const IssuedBooks = ({ addPath = '/librarian/issued-books/add-issue-book' }) => {
     const [rows, setRows] = useState(() => getLibraryIssues())
 
     useEffect(() => {
@@ -21,7 +21,7 @@ const IssuedBooks = () => {
             <div className='bg-white rounded-2xl shadow-md p-4 flex justify-between items-center flex-col sm:flex-row gap-3'>
                 <h2 className='text-xl font-semibold'>Issued Books</h2>
                 <NavLink
-                    to='/librarian/issued-books/add-issue-book'
+                    to={addPath}
                     className='bg-[#515DEF] text-white text-sm px-4 py-2 rounded-md inline-flex items-center gap-2'
                 >
                     <Plus size={16} /> Issue Book
@@ -55,8 +55,8 @@ const IssuedBooks = () => {
                                         <button
                                             type='button'
                                             className='text-[#515DEF] text-sm cursor-pointer'
-                                            onClick={() => {
-                                                const result = returnLibraryBook(row.id)
+                                            onClick={async () => {
+                                                const result = await returnLibraryBook(row.id)
                                                 if (!result.success) {
                                                     toast.error(result.message)
                                                     return

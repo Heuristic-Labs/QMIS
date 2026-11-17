@@ -143,7 +143,14 @@ def _session_slice(row: StudentAttendance | None) -> dict | None:
         "checkInTime": getattr(row, "check_in_time", None) or "",
         "checkOutTime": getattr(row, "check_out_time", None) or "",
         "time": row.updated_at.isoformat() if row.updated_at else row.created_at.isoformat(),
+        "source": _source_of(row),
     }
+
+
+def _source_of(row: StudentAttendance | None) -> str:
+    if row is None:
+        return ""
+    return getattr(row, "source", None) or "manual"
 
 
 def _pair_sessions(rows: list[StudentAttendance]) -> dict[UUID, dict[str, StudentAttendance]]:
@@ -188,6 +195,7 @@ def _student_day_out(
         ) if focus else "",
         "checkInTime": (getattr(focus, "check_in_time", None) or "") if focus else "",
         "checkOutTime": (getattr(focus, "check_out_time", None) or "") if focus else "",
+        "source": _source_of(focus),
         "fn": _session_slice(fn_row),
         "an": _session_slice(an_row),
     }
@@ -219,6 +227,7 @@ def _mark_out(row: StudentAttendance, student: Student | None = None, *, peer: S
         "inOutStatus": row.in_out_status or ("—" if row.status == "Absent" else ""),
         "checkInTime": getattr(row, "check_in_time", None) or "",
         "checkOutTime": getattr(row, "check_out_time", None) or "",
+        "source": _source_of(row),
         "fn": _session_slice(fn_row),
         "an": _session_slice(an_row),
     }
@@ -241,14 +250,18 @@ def list_attendance(
     )
     if class_name:
         stmt = stmt.where(StudentAttendance.class_name == class_name)
-    if section:
-        stmt = stmt.where(StudentAttendance.section == section)
     rows = db.scalars(stmt.order_by(StudentAttendance.class_name, StudentAttendance.created_at)).all()
     student_ids = [r.student_id for r in rows]
     students = {
         s.id: s
         for s in db.scalars(select(Student).where(Student.id.in_(student_ids))).all()
     } if student_ids else {}
+    if section:
+        # A mark saved without a section label still belongs to the student's placed section.
+        rows = [
+            r for r in rows
+            if _section_matches(r.section or getattr(students.get(r.student_id), "section", None), section)
+        ]
     if allowed is not None:
         rows = [r for r in rows if r.student_id in students and allowed(students[r.student_id])]
     paired = _pair_sessions(rows)
@@ -323,14 +336,18 @@ def roster_with_marks(
         if students and not visible:
             fail(403, "forbidden", "This class is outside your assigned classes.")
         students = visible
-    marks_stmt = select(StudentAttendance).where(
-        StudentAttendance.campus_id == actor.campus_id,
-        StudentAttendance.attendance_date == attendance_date,
-    )
-    marks_all = [
-        r for r in db.scalars(marks_stmt).all()
-        if _class_matches(r.class_name, class_name) and _section_matches(r.section, section)
-    ]
+    # Marks are matched to roster students by id, not by the class/section label stored on the mark
+    # (a save without a section, or an auto-synced mark, must still re-load under a section filter).
+    roster_ids = [row.id for row in students]
+    marks_all = list(
+        db.scalars(
+            select(StudentAttendance).where(
+                StudentAttendance.campus_id == actor.campus_id,
+                StudentAttendance.attendance_date == attendance_date,
+                StudentAttendance.student_id.in_(roster_ids),
+            )
+        ).all()
+    ) if roster_ids else []
     paired = _pair_sessions(marks_all)
     out: list[dict] = []
     for student in students:
@@ -410,12 +427,16 @@ def upsert_attendance(db: Session, actor: User, payload: AttendanceUpsertIn) -> 
 
     allowed = _class_list_scope(db, actor, payload.date)
     checked: list[tuple[object, Student, str, str]] = []
+    seen: set[tuple[UUID, str]] = set()
     # Validate every mark before writing any, so a rejected student cannot leave partial writes.
     for item in payload.marks:
         status = (item.status or "").strip()
         if status not in ALLOWED_STATUS:
             fail(400, "validation_error", f"Invalid status '{item.status}'. Use {sorted(ALLOWED_STATUS)}.")
         session = normalize_session(item.session or default_session)
+        if (item.student_id, session) in seen:
+            fail(400, "validation_error", f"Student {item.student_id} is listed twice for session {session}.")
+        seen.add((item.student_id, session))
         student = db.get(Student, item.student_id)
         if student is None or student.campus_id != actor.campus_id:
             fail(404, "not_found", f"Student {item.student_id} not found.")
@@ -453,6 +474,7 @@ def upsert_attendance(db: Session, actor: User, payload: AttendanceUpsertIn) -> 
                 check_in_time=item.check_in_time,
                 check_out_time=item.check_out_time,
                 marked_by_user_id=actor.id,
+                source="manual",
             )
             db.add(row)
             _audit_mark(db, actor, row, previous=None, basis=basis_for(student))
@@ -465,6 +487,9 @@ def upsert_attendance(db: Session, actor: User, payload: AttendanceUpsertIn) -> 
             row.class_name = class_name
             row.section = payload.section
             row.marked_by_user_id = actor.id
+            # A staff save takes ownership of an auto-synced mark; later syncs leave it alone.
+            row.source = "manual"
+            row.source_ref = None
             row.updated_at = utcnow()
             if _audited_values(row) != previous:
                 _audit_mark(db, actor, row, previous=previous, basis=basis_for(student))

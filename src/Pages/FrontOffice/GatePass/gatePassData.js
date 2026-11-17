@@ -2,6 +2,7 @@ import { getStudentById, getStudentsList } from '../../../Common/StudentDatabase
 import { filterListRows } from '../../../Common/listFiltering'
 import {
     createFrontOfficeItem,
+    decideFrontOfficeItem,
     deleteFrontOfficeItem,
     frontOfficeApiOn,
     hydrateFrontOfficeCollection,
@@ -210,9 +211,17 @@ export const updateStudentGatePass = async (id, payload) => {
 }
 
 /** Principal / approver status decision without re-editing FO form fields. */
-export const decideStudentGatePassStatus = async (id, status, { decidedBy = 'Principal' } = {}) => {
+export const decideStudentGatePassStatus = async (id, status, { decidedBy = 'Principal', remark = '' } = {}) => {
     if (!STATUS_OPTIONS.includes(status) || status === 'Pending') {
         return { success: false, message: 'Choose Approved or Rejected.' }
+    }
+    if (frontOfficeApiOn()) {
+        try {
+            const record = await decideFrontOfficeItem(COLLECTION, id, { decision: status, remark })
+            return { success: true, record }
+        } catch (error) {
+            return { success: false, message: error?.message || 'Could not record the decision.' }
+        }
     }
     const existing = getStudentGatePassById(id)
     if (!existing) return { success: false, message: 'Gate pass not found.' }

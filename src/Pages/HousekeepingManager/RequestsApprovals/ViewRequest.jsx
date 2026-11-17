@@ -1,9 +1,11 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import pdf_icon from '../../../assets/images/pdf-icon.png'
 import {
     getRequestById,
+    hydrateRequestsFromApi,
+    getRequestsLoadState,
     WORKFLOW_STAGES,
     statusBadgeColor,
     stageBadgeColor,
@@ -20,14 +22,32 @@ const Section = ({ title, children }) => (
 const Field = ({ label, value }) => (
     <div className='flex flex-col gap-y-1'>
         <span className='text-base font-medium text-[#808080]'>{label}</span>
-        <span className='text-sm text-[#1E1E1E] whitespace-pre-wrap wrap-break-word'>{value}</span>
+        <span className='text-sm text-[#1E1E1E] whitespace-pre-wrap wrap-break-word'>{value || '—'}</span>
     </div>
 )
 
 const ViewRequest = () => {
     const navigate = useNavigate()
     const { id } = useParams()
-    const request = getRequestById(id)
+    const [loaded, setLoaded] = useState({ id: null, request: null })
+    const [loadState, setLoadState] = useState(() => getRequestsLoadState())
+
+    useEffect(() => {
+        let cancelled = false
+        setLoadState(getRequestsLoadState())
+        hydrateRequestsFromApi().finally(() => {
+            if (cancelled) return
+            setLoadState(getRequestsLoadState())
+            setLoaded({ id, request: getRequestById(id) ?? null })
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [id])
+
+    const request = loaded.id === id ? loaded.request : getRequestById(id)
+    const loading = loadState.api && (loadState.status === 'idle' || loadState.status === 'loading')
+    const loadFailed = loadState.api && loadState.status === 'failed'
 
     return (
         <section className='space-y-6'>
@@ -38,7 +58,13 @@ const ViewRequest = () => {
                 </button>
             </div>
 
-            {!request ? (
+            {loading ? (
+                <div className='bg-white rounded-2xl shadow-md p-8 text-center text-[#667085]'>Loading request…</div>
+            ) : loadFailed ? (
+                <div className='bg-white rounded-2xl shadow-md p-8 text-center text-[#980E0F]' role='alert'>
+                    {loadState.error || 'Could not load requests from the server.'}
+                </div>
+            ) : !request ? (
                 <div className='bg-white rounded-2xl shadow-md p-8 text-center text-[#667085]'>
                     Request not found or could not be loaded.
                 </div>
@@ -51,9 +77,9 @@ const ViewRequest = () => {
                                 <p className='text-sm text-[#667085] mt-1'>{request.title}</p>
                             </div>
                             <div className='flex flex-wrap gap-2'>
-                                <span className={`px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap ${priorityBadgeColor[request.priority]}`}>{request.priority}</span>
-                                <span className={`px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap ${stageBadgeColor[request.currentStage]}`}>{request.currentStage}</span>
-                                <span className={`px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap ${statusBadgeColor[request.status]}`}>{request.status}</span>
+                                <span className={`px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap ${priorityBadgeColor[request.priority] || ''}`}>{request.priority || '—'}</span>
+                                <span className={`px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap ${stageBadgeColor[request.currentStage] || 'bg-[#EDEEF5] text-[#667085]'}`}>{request.currentStage || '—'}</span>
+                                <span className={`px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap ${statusBadgeColor[request.status] || ''}`}>{request.status}</span>
                             </div>
                         </div>
                     </div>
@@ -72,26 +98,30 @@ const ViewRequest = () => {
                     </Section>
 
                     <Section title='Line Items'>
-                        <div className="relative overflow-x-auto">
-                            <table className="w-full text-sm text-left">
-                                <thead className="text-xs bg-[#EDEEF5] whitespace-nowrap rounded-lg">
-                                    <tr>
-                                        <th className="px-2 py-3 text-[#0C1E5B] font-medium uppercase rounded-s-lg">Item</th>
-                                        <th className="px-2 py-3 text-[#0C1E5B] font-medium uppercase">Quantity</th>
-                                        <th className="px-2 py-3 text-[#0C1E5B] font-medium uppercase rounded-e-lg">Estimated Cost</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {request.lineItems.map((row) => (
-                                        <tr key={row.item} className="border-b border-[#f2f4f7]">
-                                            <td className="px-2 py-3 text-[#1E1E1E]">{row.item}</td>
-                                            <td className="px-2 py-3 text-[#667085]">{row.quantity}</td>
-                                            <td className="px-2 py-3 text-[#667085]">{row.estimatedCost}</td>
+                        {(request.lineItems || []).length === 0 ? (
+                            <p className='text-sm text-[#667085]'>No line items.</p>
+                        ) : (
+                            <div className="relative overflow-x-auto">
+                                <table className="w-full text-sm text-left">
+                                    <thead className="text-xs bg-[#EDEEF5] whitespace-nowrap rounded-lg">
+                                        <tr>
+                                            <th className="px-2 py-3 text-[#0C1E5B] font-medium uppercase rounded-s-lg">Item</th>
+                                            <th className="px-2 py-3 text-[#0C1E5B] font-medium uppercase">Quantity</th>
+                                            <th className="px-2 py-3 text-[#0C1E5B] font-medium uppercase rounded-e-lg">Estimated Cost</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody>
+                                        {(request.lineItems || []).map((row, index) => (
+                                            <tr key={`${row.item}-${index}`} className="border-b border-[#f2f4f7]">
+                                                <td className="px-2 py-3 text-[#1E1E1E]">{row.item || '—'}</td>
+                                                <td className="px-2 py-3 text-[#667085]">{row.quantity || '—'}</td>
+                                                <td className="px-2 py-3 text-[#667085]">{row.estimatedCost || '—'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </Section>
 
                     <Section title='Vendor Details'>
@@ -131,6 +161,13 @@ const ViewRequest = () => {
                             <Field label='Sent To' value={request.sentTo} />
                             <Field label='Status' value={request.status} />
                             <Field label='Current Stage' value={request.currentStage} />
+                            {request.decidedAt && (
+                                <>
+                                    <Field label='Decided By' value={request.decidedByName || request.decidedBy} />
+                                    <Field label='Decided At' value={new Date(request.decidedAt).toLocaleString('en-GB')} />
+                                    <Field label='JD Remark' value={request.decisionRemark || '—'} />
+                                </>
+                            )}
                         </div>
                     </Section>
 

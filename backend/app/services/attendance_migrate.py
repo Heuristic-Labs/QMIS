@@ -1,4 +1,4 @@
-"""Ensure dual-session student attendance columns exist (Alembic 0023)."""
+"""Ensure dual-session + sync-source student attendance columns exist (Alembic 0023 / 0025)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,12 @@ def ensure_attendance_schema() -> None:
             statements.append("ALTER TABLE student_attendance ADD COLUMN check_in_time VARCHAR(20)")
         if "check_out_time" not in cols:
             statements.append("ALTER TABLE student_attendance ADD COLUMN check_out_time VARCHAR(20)")
+        if "source" not in cols:
+            statements.append(
+                "ALTER TABLE student_attendance ADD COLUMN source VARCHAR(10) NOT NULL DEFAULT 'manual'"
+            )
+        if "source_ref" not in cols:
+            statements.append("ALTER TABLE student_attendance ADD COLUMN source_ref VARCHAR(80)")
         if not statements:
             return
         with engine.begin() as conn:

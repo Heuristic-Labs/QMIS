@@ -1,4 +1,6 @@
 import { liveArray } from '../../../Common/RBAC/liveArray'
+import { usesCampusApiForKey } from '../../../services/campusJsonStore'
+import { decideTransportApprovalApi } from '../../../services/opsWorkflowsApi'
 import { getTransportRows, hydrateTransportRows, nextPrefixedId, saveTransportRows } from '../transportCampus'
 import {
     getMaintenanceRecords,
@@ -489,6 +491,52 @@ async function syncLinkedDriverRequestStatus(row, status) {
     return { success: true }
 }
 
+/**
+ * API mode: the server checks the stage (Transport Manager first, Principal final), stamps who decided,
+ * and updates the driver's own fuel / maintenance request in the same save.
+ */
+async function decideTransportApprovalOnServer(row, { decision, remark }) {
+    const action = String(decision || '').toLowerCase()
+    if (!['approve', 'reject'].includes(action)) return { success: false, message: 'Unknown decision.' }
+    const id = String(row.id || row.requestId || '').trim()
+    try {
+        const stored = getTransportApprovalRequests().some(
+            (item) => String(item.id || item.requestId || '').trim() === id
+        )
+        if (!stored) {
+            // Driver request not yet mirrored into the approvals list: add it (as Pending) before deciding.
+            const { result } = await persistApprovalRow({ ...row, id, requestId: id, status: 'Pending' })
+            if (result?.success === false) {
+                return { success: false, message: result.message || 'Could not add the request to the approvals list.' }
+            }
+        }
+        const saved = await decideTransportApprovalApi(id, { decision: action, remark })
+        await hydrateTransportApprovalRequestsFromApi()
+        const decided = resolveApprovalRow(id) || saved
+        await syncLinkedMaintenanceStatus(decided, saved.status)
+        if (saved.status !== 'Approved') return { success: true, row: decided, api: true }
+
+        const { postApprovedMaintenanceToFinance } = await import('./transportApprovalFinanceBridge')
+        const finance = await postApprovedMaintenanceToFinance(decided)
+        if (!finance?.success) {
+            return {
+                success: false,
+                message: finance?.message || 'Approval was recorded, but the expense could not be posted to Finance.',
+                row: decided,
+                finance,
+            }
+        }
+        if (finance?.linkedExpenseId) {
+            await hydrateTransportRows(TRANSPORT_APPROVAL_REQUESTS_STORAGE_KEY)
+            const fresh = resolveApprovalRow(id) || decided
+            await persistApprovalRow({ ...fresh, linkedExpenseId: finance.linkedExpenseId, financePosted: true })
+        }
+        return { success: true, row: decided, finance, api: true }
+    } catch (err) {
+        return { success: false, message: err?.message || 'The decision could not be saved.' }
+    }
+}
+
 function resolveApprovalRow(requestId) {
     const id = String(requestId || '').trim()
     if (!id) return null
@@ -508,14 +556,14 @@ function resolveApprovalRow(requestId) {
  * - Approve → Awaiting Principal (not final)
  * - Reject → Rejected
  */
-export async function updateApprovalRequestStatus(requestId, status) {
+export async function updateApprovalRequestStatus(requestId, status, remark = '') {
     const normalized = String(status || '').trim()
     const lower = normalized.toLowerCase()
     if (lower === 'approved') {
-        return decideTransportApproval(requestId, { decision: 'approve', actor: 'transport-manager' })
+        return decideTransportApproval(requestId, { decision: 'approve', actor: 'transport-manager', remark })
     }
     if (lower === 'rejected') {
-        return decideTransportApproval(requestId, { decision: 'reject', actor: 'transport-manager' })
+        return decideTransportApproval(requestId, { decision: 'reject', actor: 'transport-manager', remark })
     }
     const row = resolveApprovalRow(requestId)
     if (!row) return null
@@ -529,9 +577,13 @@ export async function updateApprovalRequestStatus(requestId, status) {
  * @param {'approve'|'reject'} decision
  * @param {'transport-manager'|'principal'} actor
  */
-export async function decideTransportApproval(requestId, { decision, actor } = {}) {
+export async function decideTransportApproval(requestId, { decision, actor, remark = '' } = {}) {
     const row = resolveApprovalRow(requestId)
     if (!row) return { success: false, message: 'Request not found.' }
+
+    if (usesCampusApiForKey(TRANSPORT_APPROVAL_REQUESTS_STORAGE_KEY)) {
+        return decideTransportApprovalOnServer(row, { decision, remark })
+    }
 
     const who = String(actor || 'transport-manager')
     const action = String(decision || '').toLowerCase()
@@ -610,7 +662,7 @@ export async function decideTransportApproval(requestId, { decision, actor } = {
         if (!finance?.success) {
             return {
                 success: false,
-                message: finance?.message || 'Approved locally but expense could not be posted to the API.',
+                message: finance?.message || 'Approval was recorded, but the expense could not be posted to Finance.',
                 row: committed.row,
                 finance,
             }

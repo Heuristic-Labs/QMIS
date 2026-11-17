@@ -7,6 +7,9 @@ import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import EditRequestModal from '../../../Common/CommonComponents/EditRequestModal'
 import DeleteRequestModal from '../../../Common/CommonComponents/DeleteRequestModal'
+import { canShowDeleteOption } from '../../../Common/CommonComponents/approvalGates'
+import { useAuth } from '../../../context/AuthContext'
+import { toast } from 'react-toastify'
 import {
     getGateDutyAssignments,
     hydrateGateDutyAssignmentsFromApi,
@@ -14,22 +17,44 @@ import {
 } from './gateDutyData'
 
 const AssignDutyList = () => {
+    const { role } = useAuth() || {}
+    const showDelete = canShowDeleteOption(role)
     const [rows, setRows] = useState(() => getGateDutyAssignments())
     const [fromDate, setFromDate] = useState(null)
     const [toDate, setToDate] = useState(null)
     const [exportModal, setExportModal] = useState(false)
     const [editRequestModal, setEditRequestModal] = useState(false)
     const [deleteRequestModal, setDeleteRequestModal] = useState(false)
+    const [pendingDeleteId, setPendingDeleteId] = useState(null)
+    const [deleting, setDeleting] = useState(false)
 
     useEffect(() => {
         hydrateGateDutyAssignmentsFromApi().finally(() => setRows(getGateDutyAssignments()))
     }, [])
 
-    const handleDelete = async (id) => {
-        const next = getGateDutyAssignments().filter((row) => String(row.id) !== String(id) && String(row.dutyId) !== String(id))
-        await saveGateDutyAssignments(next)
-        setRows(next)
-        setDeleteRequestModal(false)
+    const openDelete = (id) => {
+        if (!showDelete) return
+        setPendingDeleteId(id)
+        setDeleteRequestModal(true)
+    }
+
+    const handleConfirmDelete = async () => {
+        if (!showDelete || !pendingDeleteId || deleting) return
+        setDeleting(true)
+        try {
+            const next = getGateDutyAssignments().filter(
+                (row) => String(row.id) !== String(pendingDeleteId) && String(row.dutyId) !== String(pendingDeleteId),
+            )
+            await saveGateDutyAssignments(next)
+            setRows(getGateDutyAssignments())
+            setDeleteRequestModal(false)
+            setPendingDeleteId(null)
+            toast.success('Duty assignment deleted.')
+        } catch (error) {
+            toast.error(error?.message || 'Could not delete duty assignment.')
+        } finally {
+            setDeleting(false)
+        }
     }
 
     return (
@@ -145,13 +170,15 @@ const AssignDutyList = () => {
                                             <button type='button' onClick={() => setEditRequestModal(true)} className="w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer">
                                                 Edit
                                             </button>
-                                            <button
-                                                type='button'
-                                                onClick={() => handleDelete(row.id || row.dutyId)}
-                                                className="w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer"
-                                            >
-                                                Delete
-                                            </button>
+                                            {showDelete ? (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => openDelete(row.id || row.dutyId)}
+                                                    className="w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer"
+                                                >
+                                                    Delete
+                                                </button>
+                                            ) : null}
                                         </Dropdown>
                                     </td>
                                 </tr>
@@ -185,7 +212,17 @@ const AssignDutyList = () => {
                 exportDescription={<>You are exporting {Array.isArray(rows) ? rows.length : 0} record(s).</>}
             />
             <EditRequestModal editRequestModal={editRequestModal} setEditRequestModal={setEditRequestModal} />
-            <DeleteRequestModal deleteRequestModal={deleteRequestModal} setDeleteRequestModal={setDeleteRequestModal} />
+            <DeleteRequestModal
+                deleteRequestModal={deleteRequestModal}
+                setDeleteRequestModal={(open) => {
+                    setDeleteRequestModal(open)
+                    if (!open) setPendingDeleteId(null)
+                }}
+                onConfirm={handleConfirmDelete}
+                title='Delete Duty Assignment?'
+                message='This will permanently remove this gate duty assignment.'
+                confirmLabel={deleting ? 'Deleting…' : 'Delete'}
+            />
         </section>
     )
 }

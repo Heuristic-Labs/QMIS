@@ -6,6 +6,8 @@ import Dropdown from '../CommonComponents/Dropdown'
 import ExportModal from '../CommonComponents/ExportModal'
 import EditRequestModal from '../CommonComponents/EditRequestModal'
 import DeleteRequestModal from '../CommonComponents/DeleteRequestModal'
+import { canShowDeleteOption } from '../CommonComponents/approvalGates'
+import { useAuth } from '../../context/AuthContext'
 import { hydrateEnrolledStudentsFromApi } from '../StudentDatabase/enrolledStudentsData'
 import { getStudentsList } from '../StudentDatabase/studentDatabaseData'
 import { useTeacherAssignments } from '../Teacher/useTeacherAssignments'
@@ -36,6 +38,8 @@ import {
 } from './individualSomImportFile'
 
 const StarRatings = ({ view = 'som' }) => {
+    const { role } = useAuth() || {}
+    const showDelete = canShowDeleteOption(role)
     const location = useLocation()
     const routeBase = useStarRatingsRouteBase()
     const assignments = useTeacherAssignments()
@@ -545,13 +549,15 @@ const StarRatings = ({ view = 'som' }) => {
                                                     >
                                                         Edit
                                                     </button>
-                                                    <button
-                                                        type='button'
-                                                        onClick={() => setDeleteRequestModal(true)}
-                                                        className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
-                                                    >
-                                                        Delete
-                                                    </button>
+                                                    {showDelete ? (
+                                                        <button
+                                                            type='button'
+                                                            onClick={() => setDeleteRequestModal(true)}
+                                                            className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
+                                                        >
+                                                            Delete
+                                                        </button>
+                                                    ) : null}
                                                 </Dropdown>
                                             </td>
                                         </tr>

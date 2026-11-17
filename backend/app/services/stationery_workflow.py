@@ -15,7 +15,9 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.deps import role_code_for
 from app.models import OpsRecord, User
@@ -25,6 +27,8 @@ from app.services.errors import fail
 INV = "stationery-inventory"
 MOVEMENTS = "stationery-issue-returns"
 REQUESTS = "stationery-requests"
+# Internal counter row for request numbers (not an API collection).
+REQUEST_SEQUENCE = "stationery-request-sequence"
 PROCUREMENT = "stationery-procurement"
 STOCK_ISSUES = "stationery-stock-issues"
 
@@ -41,13 +45,62 @@ _FINANCE = {
 }
 _REQUEST_DECIDERS = _STORE | {"principal", "director"}
 
+# Department managers who may raise "Request Product from Store"; the department is server-assigned.
+REQUESTOR_DEPARTMENTS = {
+    "housekeepingmanager": "Housekeeping",
+    "maintenancemanager": "Maintenance",
+    "transportmanager": "Transport",
+    "itsupportmanager": "IT Support",
+    "canteenmanager": "Canteen",
+}
+_REQUEST_CREATORS = _STORE | set(REQUESTOR_DEPARTMENTS)
+REQUEST_ID_PREFIX = "REQ-ST-"
+_ISSUABLE_REQUEST_STATUSES = {"Approved", "Ready to Issue", "Partially Issued"}
+# Fields only the server (create / decide / issue) may set; client edits never overwrite them.
+_REQUEST_SERVER_FIELDS = (
+    "requestId",
+    "department",
+    "requestedByEmail",
+    "requestedByUserId",
+    "requestedByRole",
+    "clientRequestId",
+    "createdAt",
+    "createdByEmail",
+    "createdByUserId",
+    "decisionHistory",
+    "decidedBy",
+    "decidedAt",
+    "decisionComment",
+    "quantityIssued",
+)
+
 # Doc §4.3-oriented statuses (aligned with existing FE labels).
+# PO_RAISED -> PO_APPROVED is a JD / Finance decision (mark_po_approved), never a store advance.
 STORE_ADVANCE = {
     "DRAFT": "QUOTATION_PENDING",
     "QUOTATION_PENDING": "DEPARTMENT_REVIEW",
     "PO_REQUIRED": "PO_RAISED",
-    "PO_RAISED": "PO_APPROVED",
 }
+_PROCUREMENT_START_STATUSES = {"DRAFT", "QUOTATION_PENDING"}
+# Set only by decide_procurement / receive_goods; whole-list saves keep the stored values.
+_PROCUREMENT_SERVER_FIELDS = (
+    "status",
+    "decisionHistory",
+    "budgetApproved",
+    "budgetApprovedBy",
+    "budgetApprovedAt",
+    "poNumber",
+    "poDate",
+    "poRaisedBy",
+    "poRaisedByUserId",
+    "grnId",
+    "grnReceived",
+    "grnReceivedAt",
+    "grnReceivedBy",
+    "financePaymentRef",
+    "createdByUserId",
+    "createdByEmail",
+)
 JD_DECISIONS = {
     "approve": "MINOR_APPROVED",
     "escalate": "ESCALATED",
@@ -150,6 +203,84 @@ def _require_store(db: Session, actor: User) -> str:
     return code
 
 
+def _movement_rows(db: Session, campus_id) -> list[OpsRecord]:
+    return db.scalars(
+        select(OpsRecord).where(OpsRecord.campus_id == campus_id, OpsRecord.collection == MOVEMENTS)
+    ).all()
+
+
+def _issue_lines(db: Session, campus_id, ref: str) -> dict[str, int]:
+    """Quantities given per item on an issue (movement id, or batch id for multi-line issues)."""
+    lines: dict[str, int] = {}
+    for row in _movement_rows(db, campus_id):
+        body = row.body or {}
+        if body.get("activityType") != "Issue":
+            continue
+        if row.public_id != ref and str(body.get("batchId") or "") != ref:
+            continue
+        key = str(body.get("itemId") or "")
+        lines[key] = lines.get(key, 0) + int(body.get("quantity") or 0)
+    return lines
+
+
+def _received_against(db: Session, campus_id, ref: str, item_id: str) -> int:
+    total = 0
+    for row in _movement_rows(db, campus_id):
+        body = row.body or {}
+        if body.get("activityType") in {"Return", "Receiving"} and str(body.get("originalIssueRef") or "") == ref \
+                and str(body.get("itemId") or "") == item_id:
+            total += int(body.get("quantity") or 0)
+    return total
+
+
+def guard_movement_write(collection: str) -> None:
+    """The issue/return ledger is append-only: Given and Received entries are written only by record_issue_return."""
+    if collection == MOVEMENTS:
+        fail(403, "forbidden", "Issue and return entries are recorded through Issue / Return and cannot be edited or deleted.")
+
+
+def guard_procurement_save(db: Session, actor: User, previous: list[dict], items: list) -> list:
+    """Whole-list saves of stationery-procurement edit details only.
+
+    Status, approvals, PO and GRN fields are kept from the stored row (they change through
+    decide_procurement / receive_goods); new requests start at DRAFT or QUOTATION_PENDING and record
+    who raised them; a request that already has decisions or a GRN cannot be dropped.
+    """
+    by_id = {str(row.get("id")): row for row in previous if isinstance(row, dict)}
+    incoming: set[str] = set()
+    guarded = []
+    for raw in items:
+        if not isinstance(raw, dict):
+            guarded.append(raw)
+            continue
+        row = dict(raw)
+        public_id = str(row.get("id") or row.get("requestId") or "").strip()
+        incoming.add(public_id)
+        origin = by_id.get(public_id)
+        if origin is None:
+            status = str(row.get("status") or "QUOTATION_PENDING").strip().upper()
+            if status not in _PROCUREMENT_START_STATUSES:
+                fail(422, "invalid_body", "New purchase requests start at DRAFT or QUOTATION_PENDING.")
+            for field in _PROCUREMENT_SERVER_FIELDS:
+                row.pop(field, None)
+            row["status"] = status
+            row["createdByUserId"] = str(actor.id)
+            row["createdByEmail"] = actor.email or ""
+        else:
+            for field in _PROCUREMENT_SERVER_FIELDS:
+                if field in origin:
+                    row[field] = origin[field]
+                else:
+                    row.pop(field, None)
+        guarded.append(row)
+    kept = [
+        {key: value for key, value in row.items() if not str(key).startswith("_")}
+        for public_id, row in by_id.items()
+        if public_id not in incoming and (row.get("decisionHistory") or row.get("grnReceived"))
+    ]
+    return [*guarded, *kept]
+
+
 def record_issue_return(db: Session, actor: User, body: dict) -> dict:
     """Atomic issue/return: validate stock, write movement, update inventory once."""
     _require_store(db, actor)
@@ -189,9 +320,19 @@ def record_issue_return(db: Session, actor: User, body: dict) -> dict:
     original_ref = str(body.get("originalIssueRef") or "").strip()
     if activity == "Return" and not original_ref:
         fail(422, "invalid_body", "originalIssueRef is required for returns.")
-    # Receiving does not require an original issue reference (inbound from audit/dept).
+    # Receiving may stand alone (inbound stock); when it cites an issue it is reconciled against it.
+    original_issue = _issue_lines(db, actor.campus_id, original_ref) if original_ref else {}
+    if original_ref and not original_issue:
+        fail(404, "not_found", f"Original issue {original_ref} was not found.")
 
     request_id = str(body.get("requestId") or "").strip()
+    if request_id and activity == "Issue":
+        linked = _get_row(db, actor.campus_id, REQUESTS, request_id)
+        if linked is None:
+            fail(404, "not_found", f"Store request {request_id} was not found.")
+        linked_status = str((linked.body or {}).get("status") or "Pending")
+        if linked_status not in _ISSUABLE_REQUEST_STATUSES:
+            fail(409, "not_approved", f"Store request {request_id} is {linked_status}; it must be approved before stock is issued.")
     material_pass_id = str(body.get("materialGatePassId") or "").strip()
     batch_id = client_key or f"IR-{uuid.uuid4().hex[:12]}"
     movements: list[dict] = []
@@ -224,6 +365,28 @@ def record_issue_return(db: Session, actor: User, body: dict) -> dict:
             available_qty = int(float(available))
         except (TypeError, ValueError):
             available_qty = 0
+
+        reconciliation = None
+        if original_issue and activity in {"Return", "Receiving"}:
+            item_key = str(inv_body.get("itemId") or inv.public_id)
+            issued_qty = original_issue.get(item_key)
+            if issued_qty is None:
+                fail(422, "invalid_body", f"{inv_body.get('itemName')} was not part of issue {original_ref}.")
+            already = _received_against(db, actor.campus_id, original_ref, item_key)
+            if already + quantity > issued_qty:
+                fail(
+                    409,
+                    "exceeds_issued",
+                    f"Only {issued_qty - already} of {inv_body.get('itemName')} from {original_ref} is still outstanding.",
+                )
+            balance = issued_qty - already - quantity
+            reconciliation = {
+                "issuedQuantity": issued_qty,
+                "receivedBefore": already,
+                "receivedToDate": already + quantity,
+                "balanceQuantity": balance,
+                "reconciliationStatus": "Fully Received" if balance == 0 else "Partially Received",
+            }
 
         if activity == "Issue":
             if quantity > available_qty:
@@ -274,7 +437,8 @@ def record_issue_return(db: Session, actor: User, body: dict) -> dict:
                 _now().date().isoformat() if activity in {"Return", "Receiving"} else "—"
             ),
             "availableStock": next_qty,
-            "originalIssueRef": original_ref if activity == "Return" else None,
+            "originalIssueRef": original_ref if activity in {"Return", "Receiving"} and original_ref else None,
+            **(reconciliation or {}),
             "condition": condition if activity in {"Return", "Receiving"} else None,
             "returnable": bool(body.get("returnable")),
             "expectedReturnDate": body.get("expectedReturnDate") or "",
@@ -318,7 +482,7 @@ def record_issue_return(db: Session, actor: User, body: dict) -> dict:
         if req is not None:
             req_body = dict(req.body or {})
             status = str(req_body.get("status") or "")
-            if status in {"Approved", "Ready to Issue", "Partially Issued", "Pending"}:
+            if status in _ISSUABLE_REQUEST_STATUSES:
                 issued_qty = int(req_body.get("quantityIssued") or 0) + sum(
                     int(m["quantity"]) for m in movements if m["activityType"] == "Issue"
                 )
@@ -414,6 +578,237 @@ def decide_request(db: Session, actor: User, request_id: str, body: dict) -> dic
     return _as_item(row)
 
 
+def _owns_request(actor: User, row: OpsRecord) -> bool:
+    if row.created_by is not None and row.created_by == actor.id:
+        return True
+    body = row.body or {}
+    if str(body.get("requestedByUserId") or "") == str(actor.id):
+        return True
+    email = (actor.email or "").strip().lower()
+    return bool(email) and str(body.get("requestedByEmail") or "").strip().lower() == email
+
+
+def _highest_request_number(db: Session, campus_id) -> int:
+    ids = db.scalars(
+        select(OpsRecord.public_id).where(
+            OpsRecord.campus_id == campus_id,
+            OpsRecord.collection == REQUESTS,
+            OpsRecord.public_id.like(f"{REQUEST_ID_PREFIX}%"),
+        )
+    ).all()
+    highest = 0
+    for public_id in ids:
+        suffix = str(public_id)[len(REQUEST_ID_PREFIX):]
+        if suffix.isdigit():
+            highest = max(highest, int(suffix))
+    return highest
+
+
+def _lock_request_sequence(db: Session, campus_id) -> OpsRecord:
+    """Row-lock the campus request counter (SELECT ... FOR UPDATE) until the request is committed.
+
+    Every create takes this lock, so numbering and the clientRequestId check run one at a time per campus.
+    """
+    query = (
+        select(OpsRecord)
+        .where(
+            OpsRecord.campus_id == campus_id,
+            OpsRecord.collection == REQUEST_SEQUENCE,
+            OpsRecord.public_id == REQUEST_ID_PREFIX,
+        )
+        .with_for_update()
+    )
+    counter = db.scalar(query)
+    if counter is None:
+        db.add(
+            OpsRecord(
+                id=uuid.uuid4(),
+                campus_id=campus_id,
+                collection=REQUEST_SEQUENCE,
+                public_id=REQUEST_ID_PREFIX,
+                body={"last": _highest_request_number(db, campus_id)},
+                updated_at=_now(),
+            )
+        )
+        try:
+            db.commit()
+        except IntegrityError:
+            # Another request created the counter first; use theirs.
+            db.rollback()
+        counter = db.scalar(query)
+    return counter
+
+
+def _existing_for_client_key(db: Session, actor: User, client_key: str) -> OpsRecord | None:
+    if not client_key:
+        return None
+    mine = db.scalars(
+        select(OpsRecord).where(
+            OpsRecord.campus_id == actor.campus_id,
+            OpsRecord.collection == REQUESTS,
+            OpsRecord.created_by == actor.id,
+        )
+    ).all()
+    return next((row for row in mine if str((row.body or {}).get("clientRequestId") or "") == client_key), None)
+
+
+def create_request(db: Session, actor: User, body: dict) -> dict:
+    """Create a store product request with a server-assigned number; resubmits with the same clientRequestId are idempotent."""
+    code = _code(db, actor)
+    if code not in _REQUEST_CREATORS:
+        fail(403, "forbidden", "You are not allowed to raise store product requests.")
+    if not isinstance(body, dict):
+        fail(422, "invalid_body", "Body must be a JSON object.")
+    item = str(body.get("item") or body.get("title") or "").strip()
+    if not item:
+        fail(422, "invalid_body", "Item is required.")
+    try:
+        quantity = float(body.get("quantity"))
+    except (TypeError, ValueError):
+        fail(422, "invalid_body", "Quantity must be a number.")
+    if quantity <= 0 or int(quantity) != quantity:
+        fail(422, "invalid_body", "Quantity must be a positive whole number.")
+    quantity = int(quantity)
+
+    client_key = str(body.get("clientRequestId") or "").strip()[:80]
+    existing = _existing_for_client_key(db, actor, client_key)
+    if existing is not None:
+        return {**_as_item(existing), "idempotent": True}
+
+    record = {
+        key: value
+        for key, value in body.items()
+        if not str(key).startswith("_") and key not in _REQUEST_SERVER_FIELDS and key not in {"id", "status"}
+    }
+    is_store = code in _STORE
+    record.update(
+        {
+            "item": item,
+            "title": str(body.get("title") or item).strip(),
+            "quantity": quantity,
+            "quantityRequested": quantity,
+            "department": REQUESTOR_DEPARTMENTS.get(code) or str(body.get("department") or "Stationery Store").strip(),
+            "requestedBy": str(body.get("requestedBy") or actor.email or "").strip(),
+            "requestedByRole": code,
+            "createdByEmail": actor.email or "",
+            "createdByUserId": str(actor.id),
+            "status": "Pending",
+            "currentStage": str(body.get("currentStage") or "Store Officer").strip() if is_store else "Store Officer",
+            "clientRequestId": client_key or None,
+            "createdAt": _now().isoformat(),
+        }
+    )
+    if not is_store:
+        # Department requests carry the requester identity so decide_request blocks self-approval.
+        record["requestedByEmail"] = actor.email or ""
+        record["requestedByUserId"] = str(actor.id)
+
+    for _attempt in range(5):
+        counter = _lock_request_sequence(db, actor.campus_id)
+        # Re-check under the lock: a simultaneous double submit committed while this one waited.
+        existing = _existing_for_client_key(db, actor, client_key)
+        if existing is not None:
+            db.rollback()
+            return {**_as_item(existing), "idempotent": True}
+        number = max(int((counter.body or {}).get("last") or 0), _highest_request_number(db, actor.campus_id)) + 1
+        counter.body = {**(counter.body or {}), "last": number}
+        flag_modified(counter, "body")
+        counter.updated_at = _now()
+        public_id = f"{REQUEST_ID_PREFIX}{number:04d}"
+        record["id"] = public_id
+        record["requestId"] = public_id
+        row = OpsRecord(
+            id=uuid.uuid4(),
+            campus_id=actor.campus_id,
+            collection=REQUESTS,
+            public_id=public_id,
+            body=dict(record),
+            created_by=actor.id,
+            updated_at=_now(),
+        )
+        db.add(row)
+        write_audit(
+            db,
+            action="STATIONERY_REQUEST_CREATE",
+            entity_type="stationery_request",
+            entity_id=public_id,
+            actor_id=actor.id,
+            campus_id=actor.campus_id,
+            details=f"{record['department']}: {item} x{quantity}",
+        )
+        try:
+            db.commit()
+        except IntegrityError:
+            # Another request took this number concurrently (uq_ops_record); allocate the next one.
+            db.rollback()
+            continue
+        db.refresh(row)
+        return _as_item(row)
+    fail(409, "conflict", "Could not allocate a request number. Please try again.")
+
+
+def guard_request_upsert(db: Session, actor: User, row: OpsRecord | None, payload: dict) -> dict:
+    """Ownership and status rules for PUT /ops/stationery-requests/items/{id}."""
+    code = _code(db, actor)
+    if row is None:
+        if code not in _STORE:
+            fail(400, "use_create_endpoint", "Raise new store requests with POST /ops/stationery/requests.")
+        if str(payload.get("status") or "Pending") != "Pending":
+            fail(422, "invalid_body", "New store requests start as Pending.")
+        payload["status"] = "Pending"
+        payload["requestedByRole"] = code
+        payload["createdByEmail"] = actor.email or ""
+        payload["createdByUserId"] = str(actor.id)
+        return payload
+
+    existing = dict(row.body or {})
+    old_status = str(existing.get("status") or "Pending")
+    new_status = str(payload.get("status") or old_status)
+    if code in _STORE:
+        if new_status != old_status:
+            fail(409, "use_decision_endpoint", "Change a request's status with the approve/reject or issue actions.")
+    else:
+        if not _owns_request(actor, row):
+            fail(403, "forbidden", "You can only change your own department's requests.")
+        if old_status != "Pending":
+            fail(409, "locked", f"This request is already {old_status} and can no longer be edited.")
+        if new_status not in {old_status, "Cancelled"}:
+            fail(403, "forbidden", "Only Store can approve, reject, or issue store requests.")
+    for field in _REQUEST_SERVER_FIELDS:
+        if field in existing:
+            payload[field] = existing[field]
+        else:
+            payload.pop(field, None)
+    payload["status"] = new_status
+    return payload
+
+
+def guard_request_delete(db: Session, actor: User, row: OpsRecord) -> None:
+    code = _code(db, actor)
+    if code in _STORE:
+        return
+    if not _owns_request(actor, row):
+        fail(403, "forbidden", "You can only remove your own department's requests.")
+    status = str((row.body or {}).get("status") or "Pending")
+    if status != "Pending":
+        fail(409, "locked", f"This request is already {status} and cannot be removed.")
+
+
+def filter_requests_for_reader(db: Session, actor: User, items: list[dict]) -> list[dict]:
+    """Requesting departments see only their own department's requests; Store and oversight roles see all."""
+    department = REQUESTOR_DEPARTMENTS.get(_code(db, actor))
+    if department is None:
+        return items
+    email = (actor.email or "").strip().lower()
+    uid = str(actor.id)
+    return [
+        item for item in items
+        if item.get("department") == department
+        or str(item.get("requestedByUserId") or "") == uid
+        or (email and str(item.get("requestedByEmail") or "").strip().lower() == email)
+    ]
+
+
 def decide_procurement(db: Session, actor: User, procurement_id: str, body: dict) -> dict:
     """Role-gated stage transitions for purchase workflow (§4.3)."""
     if not isinstance(body, dict):
@@ -432,6 +827,18 @@ def decide_procurement(db: Session, actor: User, procurement_id: str, body: dict
 
     now = _now().isoformat()
     next_status = None
+    actor_id = str(actor.id)
+    raiser_id = str(payload.get("createdByUserId") or payload.get("requestedByUserId") or "")
+    history_before = [entry for entry in (payload.get("decisionHistory") or []) if isinstance(entry, dict)]
+    jd_decider_ids = {
+        str(entry.get("decidedByUserId") or "")
+        for entry in history_before
+        if entry.get("action") in JD_DECISIONS
+    }
+
+    def _no_self_approval(*others: str) -> None:
+        if actor_id in {raiser_id, *others} - {""}:
+            fail(403, "self_approval", "You raised or already approved this purchase, so someone else must decide.")
 
     if action in {"advance", "submit_quotation", "ready_for_jd"}:
         if code not in _STORE:
@@ -443,11 +850,13 @@ def decide_procurement(db: Session, actor: User, procurement_id: str, body: dict
             payload["poNumber"] = f"PO-ST-{uuid.uuid4().hex[:8].upper()}"
             payload["poDate"] = _now().date().isoformat()
             payload["poRaisedBy"] = actor.email or ""
+            payload["poRaisedByUserId"] = actor_id
     elif action in JD_DECISIONS:
         if code not in _JD:
             fail(403, "forbidden", "Only Joint Director roles may decide at this stage.")
         if status != "DEPARTMENT_REVIEW":
             fail(409, "invalid_state", "JD decisions require DEPARTMENT_REVIEW status.")
+        _no_self_approval()
         next_status = JD_DECISIONS[action]
         if action == "approve" and not payload.get("minorPurchase", True):
             next_status = "ESCALATED"
@@ -457,6 +866,7 @@ def decide_procurement(db: Session, actor: User, procurement_id: str, body: dict
             fail(403, "forbidden", "Only Finance may approve budget / reject at this stage.")
         if status not in {"ESCALATED", "QUOTATION_APPROVED", "MINOR_APPROVED"}:
             fail(409, "invalid_state", "Finance decisions require a JD-approved / escalated request.")
+        _no_self_approval(*jd_decider_ids)
         mapped = FINANCE_DECISIONS.get(action if action in FINANCE_DECISIONS else "approve_budget")
         next_status = mapped
         if action in {"approve", "approve_budget"}:
@@ -465,16 +875,18 @@ def decide_procurement(db: Session, actor: User, procurement_id: str, body: dict
             payload["budgetApprovedBy"] = actor.email or ""
             payload["budgetApprovedAt"] = now
     elif action == "mark_po_approved":
-        if code not in _STORE | _JD | _FINANCE:
-            fail(403, "forbidden", "Not allowed to mark PO approved.")
+        # Store raises the PO; JD or Finance approves it (store cannot approve its own PO).
+        if code not in _JD | _FINANCE:
+            fail(403, "forbidden", "Only Joint Director or Finance may approve a purchase order.")
         if status != "PO_RAISED":
             fail(409, "invalid_state", "PO must be raised before approval.")
+        _no_self_approval(str(payload.get("poRaisedByUserId") or ""))
         next_status = "PO_APPROVED"
     elif action == "complete":
         if code not in _STORE:
             fail(403, "forbidden", "Only store staff may complete after goods receipt.")
-        if not payload.get("grnId") and status != "PO_APPROVED":
-            fail(409, "invalid_state", "Record goods receipt before completing, or start from PO_APPROVED.")
+        if not payload.get("grnReceived"):
+            fail(409, "invalid_state", "Record the goods receipt (GRN) before completing.")
         next_status = "COMPLETED"
     elif action == "mark_paid":
         fail(
@@ -526,8 +938,8 @@ def receive_goods(db: Session, actor: User, procurement_id: str, body: dict) -> 
         fail(404, "not_found", "Procurement request not found.")
     payload = dict(row.body or {})
     status = str(payload.get("status") or "").upper()
-    if status not in {"PO_APPROVED", "PO_RAISED", "COMPLETED"}:
-        fail(409, "invalid_state", "Goods receipt requires an approved / raised purchase order.")
+    if status not in {"PO_APPROVED", "COMPLETED"}:
+        fail(409, "invalid_state", "Goods receipt requires an approved purchase order.")
 
     grn_id = str(body.get("grnId") or payload.get("grnId") or f"GRN-{procurement_id}").strip()
     if payload.get("grnId") == grn_id and payload.get("grnReceived"):

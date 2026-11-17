@@ -76,9 +76,9 @@ export const decodeRegFeeStatus = (feesGroup, explicit) => {
 const registrationFeeAmountIsClear = (registrationFees) => {
     const raw = String(registrationFees || '').trim()
     if (!raw) return true
-    const normalized = raw.replace(/[₹,\s]/g, '').toLowerCase()
-    if (!normalized || /^(0+|0\.0+|free|waived|nil|n\/?a|na|-)$/i.test(normalized)) return true
-    return false
+    const normalized = raw.replace(/[₹,\s]/g, '')
+    // Only a numeric zero means "no fee"; words like "waived" are not a waiver.
+    return /^0+(\.0+)?$/.test(normalized)
 }
 
 const hasAdmissionFeeReceipt = (admission) => {
@@ -86,21 +86,16 @@ const hasAdmissionFeeReceipt = (admission) => {
     const receipts = Array.isArray(saved?.data?.receipts) ? saved.data.receipts : []
     if (!receipts.length) return false
     const admissionNo = String(admission?.admissionNumber || '').trim().toLowerCase()
-    const studentName = [admission?.firstName, admission?.middleName, admission?.lastName]
-        .filter(Boolean)
-        .join(' ')
-        .trim()
-        .toLowerCase()
+    if (!admissionNo) return false
     return receipts.some((receipt) => {
         if (!receipt || Number(receipt.amountPaid) <= 0) return false
+        const status = String(receipt.status || '').trim().toLowerCase()
+        if (!['issued', 'paid', 'cleared', 'success', 'completed', 'generated', 'verified'].includes(status)) return false
         const heads = (receipt.feeHeads || []).join(' ').toLowerCase()
-        const looksLikeAdmission = /admission|registration/.test(heads)
-        if (!looksLikeAdmission) return false
+        if (!/admission|registration/.test(heads)) return false
+        // Identifier only — a similar student name is never treated as the same student.
         const receiptAdmission = String(receipt.admissionNo || receipt.studentId || '').trim().toLowerCase()
-        const receiptName = String(receipt.studentName || receipt.participantName || '').trim().toLowerCase()
-        if (admissionNo && receiptAdmission && receiptAdmission === admissionNo) return true
-        if (studentName && receiptName && (receiptName.includes(studentName) || studentName.includes(receiptName))) return true
-        return false
+        return receiptAdmission === admissionNo
     })
 }
 
@@ -115,8 +110,10 @@ export const isAdmissionFinanceCleared = (admission) => {
 }
 
 export const admissionFinanceBlockReason = (admission) => {
+    // Server mode: the API alone can see Finance waivers and settled receipts, so it decides (409 fee_pending).
+    if (apiAdmissionsEnabled()) return ''
     if (isAdmissionFinanceCleared(admission)) return ''
-    return 'Registration / admission fee is still pending. Enrolment requires Waived/zero fee or a verified Finance Admission/Registration receipt (Paid alone is not enough).'
+    return 'Registration / admission fee is still pending. Enrolment requires a zero fee, a Finance-recorded waiver, or a settled Finance Admission/Registration receipt (a Paid or Waived selection on this form is not enough).'
 }
 
 export const ADMISSION_STATUS_OPTIONS = ['Active', 'Enrolled', 'In Active']

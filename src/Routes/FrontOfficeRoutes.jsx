@@ -1,4 +1,5 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
 import { Navigate, Route, Routes as ReactRoutes } from 'react-router-dom'
 import AdmissionEnquiry from '../Pages/FrontOffice/AdmissionEnquiry/AdmissionEnquiry'
 import AddAdmissionEnquiry from '../Pages/FrontOffice/AdmissionEnquiry/AddAdmissionEnquiry'
@@ -125,6 +126,7 @@ const FrontOfficeRoutes = () => {
             <Route path="/front-office/escalation-management/add-escalation" element={<AddEscalation />} />
             <Route path="/front-office/escalation-management/view/:id" element={<ViewEscalation />} />
             <Route path="*" element={<div>Front Office Home</div>} />
+            <Route path="/front-office/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

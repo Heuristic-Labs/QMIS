@@ -167,6 +167,9 @@ const ClassTimelineEditor = ({
                                                 {classOptions.map((grade) => (
                                                     <option key={grade} value={grade}>{grade}</option>
                                                 ))}
+                                                {row.className && !classOptions.includes(row.className) ? (
+                                                    <option value={row.className}>{row.className}</option>
+                                                ) : null}
                                             </select>
                                         )}
                                     </td>
@@ -191,6 +194,9 @@ const ClassTimelineEditor = ({
                                                 {sectionOptions.map((section) => (
                                                     <option key={section} value={section}>{section}</option>
                                                 ))}
+                                                {row.section && !sectionOptions.includes(row.section) ? (
+                                                    <option value={row.section}>{row.section}</option>
+                                                ) : null}
                                             </select>
                                         )}
                                     </td>
@@ -212,6 +218,9 @@ const ClassTimelineEditor = ({
                                                 {subjectOptions.map((subject) => (
                                                     <option key={subject} value={subject}>{subject}</option>
                                                 ))}
+                                                {row.subject && !subjectOptions.includes(row.subject) ? (
+                                                    <option value={row.subject}>{row.subject}</option>
+                                                ) : null}
                                             </select>
                                         ) : (
                                             <input

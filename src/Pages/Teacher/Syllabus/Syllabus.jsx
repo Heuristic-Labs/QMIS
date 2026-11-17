@@ -197,7 +197,8 @@ const Syllabus = () => {
                 exportModal={exportModal}
                 setExportModal={setExportModal}
                 filename='syllabus'
-                rows={Array.isArray(SYLLABUS_LIST) ? SYLLABUS_LIST : []}
+                rows={[]}
+                unavailableReason='This page shows sample data, not live school records, so it cannot be exported.'
                 exportDescription={<>You are exporting {Array.isArray(SYLLABUS_LIST) ? SYLLABUS_LIST.length : 0} record(s).</>}
             />
         </section>

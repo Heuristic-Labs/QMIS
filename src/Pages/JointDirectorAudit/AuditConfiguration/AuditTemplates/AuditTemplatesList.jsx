@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import Dropdown from '../../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../../Common/CommonComponents/ExportModal'
+import { filterListRows } from '../../../../Common/listFiltering'
 import AuditTemplateFormModal from './AuditTemplateFormModal'
 import {
     getAuditTemplates,
@@ -52,18 +53,19 @@ const AuditTemplatesList = () => {
     const [exportModal, setExportModal] = useState(false)
     const [formModal, setFormModal] = useState({ open: false, mode: 'create', template: null, templateId: null })
 
-    const filteredTemplates = useMemo(() => templates.filter((template) => {
-        const searchValue = search.trim().toLowerCase()
-        const matchesSearch = !searchValue
-            || template.id.toLowerCase().includes(searchValue)
-            || template.templateName.toLowerCase().includes(searchValue)
-        const matchesDepartment = !department || template.department === department
-        const matchesAuditType = !auditType || template.auditCategory === auditType
-        const matchesStatus = !status || template.status === status
-        const matchesVersion = !version || version === 'All Versions' || template.version === version
-
-        return matchesSearch && matchesDepartment && matchesAuditType && matchesStatus && matchesVersion
-    }), [templates, search, department, auditType, status, version])
+    const filteredTemplates = useMemo(
+        () => filterListRows(templates, {
+            search,
+            searchKeys: ['id', 'templateName'],
+            equals: {
+                department,
+                auditCategory: auditType,
+                status,
+                version: version === 'All Versions' ? '' : version,
+            },
+        }),
+        [templates, search, department, auditType, status, version],
+    )
 
     const clearFilters = () => {
         setSearch('')

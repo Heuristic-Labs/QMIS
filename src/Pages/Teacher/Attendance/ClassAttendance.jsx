@@ -35,7 +35,10 @@ const ClassAttendance = ({ canOverrideBiometric = false }) => {
     const [statusFilter, setStatusFilter] = useState('')
     const [sessionFilter, setSessionFilter] = useState('FN')
     const [search, setSearch] = useState('')
-    const [rows, setRows] = useState(ATTENDANCE_LIST)
+    const [rows, setRows] = useState(() => (api ? [] : ATTENDANCE_LIST))
+    // Status per student as last loaded from the server: only rows changed from it are saved, so
+    // untouched biometric (auto) marks stay auto instead of becoming manual on every save.
+    const [savedStatus, setSavedStatus] = useState({})
     const [loading, setLoading] = useState(false)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState('')
@@ -82,6 +85,13 @@ const ClassAttendance = ({ canOverrideBiometric = false }) => {
 
     const canEdit = api && Boolean(classFilter)
 
+    const applyLoaded = (data) => {
+        const list = Array.isArray(data) ? data : []
+        setRows(list)
+        setSavedStatus(Object.fromEntries(list.map((row) => [String(row.studentId), row.attendanceStatus || ''])))
+        setDirty(false)
+    }
+
     const reload = () => {
         if (!api) {
             setRows(ATTENDANCE_LIST)
@@ -99,10 +109,7 @@ const ClassAttendance = ({ canOverrideBiometric = false }) => {
             session: sessionFilter || 'FN',
             roster: Boolean(classFilter),
         })
-            .then((data) => {
-                setRows(Array.isArray(data) ? data : [])
-                setDirty(false)
-            })
+            .then(applyLoaded)
             .catch((err) => {
                 setError(err.message || 'Failed to load attendance')
                 setRows([])
@@ -130,10 +137,11 @@ const ClassAttendance = ({ canOverrideBiometric = false }) => {
             roster: Boolean(classFilter),
         })
             .then((data) => {
-                if (!cancelled) {
-                    setRows(Array.isArray(data) ? data : [])
-                    setDirty(false)
-                }
+                if (cancelled) return
+                const list = Array.isArray(data) ? data : []
+                setRows(list)
+                setSavedStatus(Object.fromEntries(list.map((row) => [String(row.studentId), row.attendanceStatus || ''])))
+                setDirty(false)
             })
             .catch((err) => {
                 if (!cancelled) {
@@ -179,13 +187,14 @@ const ClassAttendance = ({ canOverrideBiometric = false }) => {
         if (!canEdit || saving) return
         const marks = rows
             .filter((row) => row.studentId && row.attendanceStatus)
+            .filter((row) => row.attendanceStatus !== savedStatus[String(row.studentId)])
             .map((row) => ({
                 studentId: row.studentId,
                 status: row.attendanceStatus,
                 inOutStatus: row.inOutStatus && row.inOutStatus !== '—' ? row.inOutStatus : undefined,
             }))
         if (marks.length === 0) {
-            setSaveMessage('Set Present/Absent for at least one student before saving.')
+            setSaveMessage('No changes to save. Set Present/Absent for at least one student first.')
             return
         }
         setSaving(true)
@@ -265,6 +274,10 @@ const ClassAttendance = ({ canOverrideBiometric = false }) => {
                             <p>
                                 Mark attendance twice a day — <strong>Morning (FN)</strong> and <strong>Afternoon (AN)</strong>.
                                 Missing one half counts as <strong>Half Day</strong> leave.
+                            </p>
+                            <p>
+                                Marks tagged <strong>biometric</strong> came from the attendance device sync. A mark you save
+                                replaces it for that half, and later syncs keep your mark.
                             </p>
                             {substituteDuties.map((duty) => (
                                 <p key={duty.id} className='text-[#515DEF]'>
@@ -482,11 +495,13 @@ const ClassAttendance = ({ canOverrideBiometric = false }) => {
                                     </td>
                                     <td className='px-2 py-4 text-xs'>
                                         {record.fn?.status || '—'}
+                                        {record.fn?.source === 'auto' ? ' · biometric' : ''}
                                         {record.fn?.checkInTime ? ` · in ${record.fn.checkInTime}` : ''}
                                         {record.fn?.checkOutTime ? ` · out ${record.fn.checkOutTime}` : ''}
                                     </td>
                                     <td className='px-2 py-4 text-xs rounded-e-lg'>
                                         {record.an?.status || '—'}
+                                        {record.an?.source === 'auto' ? ' · biometric' : ''}
                                         {record.an?.checkInTime ? ` · in ${record.an.checkInTime}` : ''}
                                         {record.an?.checkOutTime ? ` · out ${record.an.checkOutTime}` : ''}
                                     </td>

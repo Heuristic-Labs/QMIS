@@ -181,7 +181,8 @@ const AssignedRouteList = () => {
                 exportModal={exportModal}
                 setExportModal={setExportModal}
                 filename='assigned-route-list'
-                rows={EXPORT_ROWS}
+                rows={[]}
+                unavailableReason='This page shows sample data, not live school records, so it cannot be exported.'
                 exportDescription={<>You are exporting {EXPORT_ROWS.length} record(s).</>}
             />
 

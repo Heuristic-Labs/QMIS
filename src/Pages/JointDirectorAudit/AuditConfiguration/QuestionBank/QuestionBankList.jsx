@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import Dropdown from '../../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../../Common/CommonComponents/ExportModal'
+import { filterListRows } from '../../../../Common/listFiltering'
 import QuestionFormModal from './QuestionFormModal'
 import {
     DEPARTMENT_OPTIONS,
@@ -48,35 +49,30 @@ const QuestionBankList = () => {
         []
     )
 
-    const filteredQuestions = useMemo(() => questions
-        .filter((question) => {
-            const searchValue = search.trim().toLowerCase()
-            const matchesSearch = !searchValue
-                || question.id.toLowerCase().includes(searchValue)
-                || question.question.toLowerCase().includes(searchValue)
-            const matchesDepartment = !department || question.department === department
-            const matchesSection = !sectionId || question.sectionId === sectionId
-            const matchesResponseType = !responseType || question.responseType === responseType
-            const matchesMandatory = !mandatoryFilter
-                || mandatoryFilter === 'All'
-                || (mandatoryFilter === 'Mandatory' && question.mandatory)
-                || (mandatoryFilter === 'Optional' && !question.mandatory)
-            const questionStatus = getQuestionStatus(question.active)
-            const matchesStatus = !statusFilter || questionStatus === statusFilter
-
-            return matchesSearch
-                && matchesDepartment
-                && matchesSection
-                && matchesResponseType
-                && matchesMandatory
-                && matchesStatus
+    const filteredQuestions = useMemo(() => {
+        const rows = questions.map((question) => ({
+            ...question,
+            statusLabel: getQuestionStatus(question.active),
+            mandatoryLabel: question.mandatory ? 'Mandatory' : 'Optional',
+        }))
+        const filtered = filterListRows(rows, {
+            search,
+            searchKeys: ['id', 'question'],
+            equals: {
+                department,
+                sectionId,
+                responseType,
+                mandatoryLabel: !mandatoryFilter || mandatoryFilter === 'All' ? '' : mandatoryFilter,
+                statusLabel: statusFilter,
+            },
         })
-        .sort((a, b) => {
+        return [...filtered].sort((a, b) => {
             if (a.sectionName !== b.sectionName) {
                 return a.sectionName.localeCompare(b.sectionName)
             }
             return a.order - b.order
-        }), [questions, search, department, sectionId, responseType, mandatoryFilter, statusFilter])
+        })
+    }, [questions, search, department, sectionId, responseType, mandatoryFilter, statusFilter])
 
     const sectionFilterOptions = useMemo(() => {
         if (!department) return SECTION_OPTIONS

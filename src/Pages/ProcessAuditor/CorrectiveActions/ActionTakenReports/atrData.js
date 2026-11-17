@@ -1,6 +1,12 @@
 import { DEPARTMENTS } from '../../Observations/observationsData'
 
-import { loadCampusJson, saveCampusJson, hydrateCampusKey, usesCampusApiForKey } from '../../../../services/campusJsonStore'
+import {
+    getCampusLoadState,
+    hydrateCampusKey,
+    loadCampusJson,
+    saveCampusJson,
+    usesCampusApiForKey,
+} from '../../../../services/campusJsonStore'
 export { DEPARTMENTS }
 
 export const ATR_STATUSES = [
@@ -297,9 +303,10 @@ const DEFAULT_ATR_RECORDS = [
     }),
 ]
 
-export const saveAtrRecords = (records) => {
-    saveCampusJson(STORAGE_KEY, records)
-}
+export const saveAtrRecords = (records) => saveCampusJson(STORAGE_KEY, records)
+
+/** { status: idle|loading|loaded|failed, error, api } for the ATR collection. */
+export const getAtrLoadState = () => getCampusLoadState(STORAGE_KEY)
 
 const belongsToProcessStream = (item) => {
     const stream = String(item?.auditStream || item?.stream || '').trim().toUpperCase()
@@ -311,12 +318,11 @@ const belongsToProcessStream = (item) => {
 }
 
 export const getAtrRecords = () => {
-    try {
-        const stored = loadCampusJson(STORAGE_KEY, null)
-        if (Array.isArray(stored)) return stored.filter(belongsToProcessStream)
-    } catch {
-        /* ignore */
-    }
+    const stored = loadCampusJson(STORAGE_KEY, null)
+    if (Array.isArray(stored)) return stored.filter(belongsToProcessStream)
+    // Server mode: an unloaded or failed collection is not data — never seed demo rows over it.
+    if (usesCampusApiForKey(STORAGE_KEY)) return []
+    // Offline demo mode only: seed the browser copy.
     saveAtrRecords(DEFAULT_ATR_RECORDS)
     return DEFAULT_ATR_RECORDS
 }
@@ -349,7 +355,15 @@ export const upsertCapaRecord = ({
     title,
     evidence,
 }) => {
+    const loadState = getAtrLoadState()
+    if (loadState.api && loadState.status !== 'loaded') {
+        // Numbering and merge need the real server list; refuse rather than overwrite or collide.
+        return { observationId, saveBlocked: true, message: loadState.error || 'Action Taken Reports have not loaded yet.' }
+    }
     const existing = getAtrByObservationId(observationId)
+    if (existing?.auditNumber && auditNumber && existing.auditNumber !== auditNumber) {
+        return { observationId, saveBlocked: true, message: `Observation ${observationId} already has a CAPA under audit ${existing.auditNumber}.` }
+    }
     const atrNumber = existing?.atrNumber || generateCapaId()
     const now = new Date()
     const record = buildAtr({

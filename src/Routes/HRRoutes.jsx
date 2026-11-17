@@ -1,4 +1,6 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/HR/Dashboard/Dashboard'
 import EmployeesList from '../Pages/HR/EmployeeManagement/EmployeesList'
@@ -87,6 +89,8 @@ const HRRoutes = () => {
             <Route path="/hr/announcements/view/:id" element={<ViewAnnouncement />} />
             <Route path="/hr/announcements" element={<Announcements />} />
             <Route path="*" element={<Navigate to="/hr/dashboard" replace />} />
+            {staffCommonRoutes('/hr', 'hr', 'HR', { notifications: false, leaveKey: 'hr' })}
+            <Route path="/hr/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

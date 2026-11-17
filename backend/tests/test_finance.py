@@ -7,6 +7,7 @@ os.environ["JWT_SECRET"] = "test-secret-qmis-erp-finance-ok"
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.main import app
 
 
@@ -22,11 +23,21 @@ def _login(client: TestClient, email: str, password: str) -> dict:
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
+def _drop_finance_snapshot():
+    """Suite shares one in-memory DB; receipts block the API reset, so clear the snapshot row directly."""
+    from sqlalchemy import delete
+
+    from app.core.database import SessionLocal
+    from app.models import FinanceRecord
+
+    with SessionLocal() as db:
+        db.execute(delete(FinanceRecord).where(FinanceRecord.collection == "snapshot"))
+        db.commit()
+
+
 def test_accounthead_can_save_finance_state(client):
     headers = _login(client, "accounthead@qmis.edu", "accounts123")
-    # Suite shares one in-memory DB — clear any prior E2E/finance seed first.
-    reset = client.post("/api/v1/finance/state/reset", headers=headers)
-    assert reset.status_code == 200, reset.text
+    _drop_finance_snapshot()
     empty = client.get("/api/v1/finance/state", headers=headers)
     assert empty.status_code == 200, empty.text
     assert empty.json()["seeded"] is False
@@ -60,7 +71,7 @@ def test_accounthead_can_save_finance_state(client):
                     "sourceModule": "FEES",
                 }
             ],
-            "receipts": [{"id": "RCP-1", "receiptNo": "REC-0001", "amountPaid": 500}],
+            "receipts": [],
             "cheques": [],
             "paymentLinks": [],
             "auditLog": [],
@@ -79,16 +90,21 @@ def test_accounthead_can_save_finance_state(client):
     assert saved.status_code == 200, saved.text
     body = saved.json()
     assert body["seeded"] is True
-    assert body["data"]["receipts"][0]["receiptNo"] == "REC-0001"
+    assert body["data"]["receipts"] == []
     assert body["savedAt"]
 
     again = client.get("/api/v1/finance/state", headers=headers)
     assert again.status_code == 200
     assert again.json()["data"]["transactions"][0]["amount"] == 500
 
+    # A receipt typed into the saved Finance data is refused; receipts come only from payment actions.
+    payload["data"]["receipts"] = [{"id": "RCP-1", "receiptNo": "REC-0001", "amountPaid": 500, "status": "Issued"}]
+    forged = client.put("/api/v1/finance/state", json=payload, headers=headers)
+    assert forged.status_code == 403, forged.text
+    assert forged.json()["detail"]["code"] == "receipt_server_only"
     receipts = client.get("/api/v1/finance/receipts", headers=headers)
     assert receipts.status_code == 200
-    assert receipts.json()[0]["id"] == "RCP-1"
+    assert receipts.json() == []
 
 
 def test_hr_cannot_write_finance(client):
@@ -166,7 +182,7 @@ def test_parent_fees_are_scoped_and_full_ledger_is_denied(client):
     assert client.get("/api/v1/ops/my-transport", headers=teacher).status_code == 403
 
 
-def test_parent_payment_is_confirmed_by_the_ledger(client):
+def test_parent_payment_is_confirmed_by_the_ledger(client, monkeypatch):
     admin = _login(client, "admin@qmis.edu", "admin123")
     enquiry = client.post(
         "/api/v1/admissions/enquiries",
@@ -235,7 +251,8 @@ def test_parent_payment_is_confirmed_by_the_ledger(client):
         },
     )
     assert saved.status_code == 200, saved.text
-    paid = client.post(
+    # Saying "paid by UPI" from the portal is not proof of payment.
+    claimed = client.post(
         "/api/v1/finance/actions/pay-my-fees",
         headers=parent,
         json={
@@ -244,8 +261,25 @@ def test_parent_payment_is_confirmed_by_the_ledger(client):
             "allocations": [{"installmentId": "INST-PAY-1", "amount": 1000}],
         },
     )
+    assert claimed.status_code == 403, claimed.text
+    assert claimed.json()["detail"]["code"] == "gateway_required"
+    assert float(client.get("/api/v1/finance/my-fees", headers=parent).json()["data"]["installments"][0]["paidAmount"]) == 0
+
+    monkeypatch.setattr(settings, "payment_provider", "stub")
+    intent = client.post(
+        "/api/v1/finance/actions/gateway-intent",
+        headers=parent,
+        json={"studentId": child["id"], "amount": 1000, "installmentIds": ["INST-PAY-1"]},
+    )
+    assert intent.status_code == 200, intent.text
+    paid = client.post(
+        "/api/v1/finance/actions/gateway-confirm",
+        headers=parent,
+        json={"reference": intent.json()["intent"]["reference"]},
+    )
     assert paid.status_code == 200, paid.text
     assert paid.json()["receipt"]["receiptNo"]
+    assert paid.json()["receipt"]["receiptSource"]["channel"] == "online_gateway"
     again = client.get("/api/v1/finance/my-fees", headers=parent)
     installment = again.json()["data"]["installments"][0]
     assert float(installment["paidAmount"]) == 1000
@@ -254,6 +288,24 @@ def test_parent_payment_is_confirmed_by_the_ledger(client):
 
 def test_finance_reset(client):
     headers = _login(client, "admin@qmis.edu", "admin123")
+    account = _login(client, "accounthead@qmis.edu", "accounts123")
+    _drop_finance_snapshot()
+    seeded = client.put("/api/v1/finance/state", headers=account, json={"data": {
+        "students": [{"id": "STU-RST", "name": "Reset Child", "admissionNo": "ADM-RST"}],
+        "installments": [{"id": "INST-RST", "studentId": "STU-RST", "feeHead": "Tuition", "feeAmount": 300,
+                          "netAmount": 300, "paidAmount": 0, "balanceAmount": 300, "status": "UNPAID"}],
+        "meta": {"seeded": True}}})
+    assert seeded.status_code == 200, seeded.text
+    paid = client.post("/api/v1/finance/actions/collect-payment", headers=account, json={
+        "studentId": "STU-RST", "paymentMode": "CASH", "allocations": [{"installmentId": "INST-RST", "amount": 300}]})
+    assert paid.status_code == 200, paid.text
+
+    refused = client.post("/api/v1/finance/state/reset", headers=headers)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"]["code"] == "receipts_present"
+    assert client.get("/api/v1/finance/receipts", headers=headers).json()
+
+    _drop_finance_snapshot()
     client.put(
         "/api/v1/finance/state",
         json={"data": {"feeCategories": [{"id": "X"}], "meta": {"seeded": True}}},

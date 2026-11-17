@@ -1002,11 +1002,12 @@ export const FinanceProvider = ({ children }) => {
             return { success: true, api: false, savedAt: payload?.savedAt || null }
         }
         if (!apiHydratedRef.current) {
+            // The server snapshot replaces local state when it loads, so nothing here would survive.
             return {
-                success: true,
-                api: false,
+                success: false,
+                api: true,
                 pending: true,
-                message: 'Saved locally — finance API not hydrated yet; will sync when ready.',
+                message: 'Finance records have not loaded from the server yet. Nothing was saved — refresh and try again.',
             }
         }
         if (pushTimerRef.current) {
@@ -1584,7 +1585,7 @@ export const FinanceProvider = ({ children }) => {
         if (persist?.success === false) {
             return {
                 success: false,
-                message: persist.message || 'Wallet updated locally but finance API push failed.',
+                message: persist.message || 'Wallet recharge was not saved — the finance server did not accept it.',
                 wallet: updatedWallet,
                 record: newRecord,
             }
@@ -2090,6 +2091,9 @@ export const FinanceProvider = ({ children }) => {
     ])
 
     const issueActivityFeeReceipt = useCallback((payload) => {
+        if (isApiFinanceEnabled()) {
+            return { success: false, message: 'Receipts are issued only by fee collection or a verified online payment.' }
+        }
         const student = payload.studentId ? getStudentById(payload.studentId) : null
         const txnId = `ACT-${Date.now()}`
         const receiptNo = generateReceiptNo(seq.current.rec)

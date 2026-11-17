@@ -8,12 +8,14 @@ import {
 } from '../GatePass/gatePassData'
 import {
     createFrontOfficeItem,
+    decideFrontOfficeItem,
     deleteFrontOfficeItem,
     frontOfficeApiOn,
     hydrateFrontOfficeCollection,
     peekFrontOfficeCollection,
     updateFrontOfficeItem,
 } from '../frontOfficeStore'
+import { listParentHostelGatePassesApi } from '../../../services/frontOfficeApi'
 
 export {
     formatGatePassDate,
@@ -150,27 +152,48 @@ export const getHostelPrincipalApproval = (record) =>
     || (record?.wardenApproval && record.wardenApproval !== 'Pending' ? record.wardenApproval : null)
     || 'Pending'
 
+/**
+ * Overall decision: the first Parent OR Principal decision is final (server field `approvalStatus`).
+ * Legacy rows without it fall back to the individual approval columns.
+ */
+export const getHostelApprovalStatus = (record) => {
+    if (APPROVAL_STATUSES.includes(record?.approvalStatus)) return record.approvalStatus
+    if (record?.parentApproval === 'Approved' || record?.parentApproval === 'Rejected') return record.parentApproval
+    return getHostelPrincipalApproval(record)
+}
+
 /** Outing is cleared for gate when Parent OR Principal has approved. */
-export const isHostelOutingApproved = (record) =>
-    record?.parentApproval === 'Approved' || getHostelPrincipalApproval(record) === 'Approved'
+export const isHostelOutingApproved = (record) => getHostelApprovalStatus(record) === 'Approved'
+
+/** Hostel outing passes for the signed-in parent's own children (server-filtered). */
+export const fetchParentHostelGatePasses = async () => {
+    const rows = await listParentHostelGatePassesApi()
+    return Array.isArray(rows) ? rows : []
+}
 
 /**
  * Parent or Principal decision on hostel leave/outing / gate pass.
  * Either approval alone is sufficient; the other field may stay Pending.
  */
-export const decideHostelGatePassApproval = async (id, { actor = 'principal', status } = {}) => {
+export const decideHostelGatePassApproval = async (id, { actor = 'principal', status, remark = '' } = {}) => {
     if (!APPROVAL_STATUSES.includes(status) || status === 'Pending') {
         return { success: false, message: 'Choose Approved or Rejected.' }
+    }
+    if (frontOfficeApiOn()) {
+        try {
+            const record = await decideFrontOfficeItem(COLLECTION, id, { decision: status, remark })
+            return { success: true, record }
+        } catch (error) {
+            return { success: false, message: error?.message || 'Could not record the decision.' }
+        }
     }
     const existing = getHostelGatePassById(id)
     if (!existing) return { success: false, message: 'Hostel gate pass not found.' }
 
     const field = actor === 'parent' ? 'parentApproval' : 'principalApproval'
-    const current = field === 'parentApproval'
-        ? (existing.parentApproval || 'Pending')
-        : getHostelPrincipalApproval(existing)
+    const current = getHostelApprovalStatus(existing)
     if (current !== 'Pending') {
-        return { success: false, message: `${field === 'parentApproval' ? 'Parent' : 'Principal'} already decided (${current}).` }
+        return { success: false, message: `This outing already has a final decision (${current}).` }
     }
 
     const next = {

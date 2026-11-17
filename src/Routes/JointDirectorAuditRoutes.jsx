@@ -1,4 +1,5 @@
 import React from 'react'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/JointDirectorAudit/Dashboard/Dashboard'
 import AuditPlanningList from '../Pages/JointDirectorAudit/AuditPlanning/AuditPlanningList'
@@ -78,6 +79,7 @@ const JointDirectorAuditRoutes = () => {
             <Route path="/joint-director-audit/broadcast/add-broadcast" element={<AddAnnouncement />} />
             <Route path="/joint-director-audit/broadcast/view-broadcast/:id" element={<ViewAnnouncement />} />
             <Route path="*" element={<Navigate to="/joint-director-audit/dashboard" replace />} />
+            {staffCommonRoutes('/joint-director-audit', 'jointDirectorAudit', 'Joint Director Audit', { leaveKey: 'jointdirectoraudit' })}
         </ReactRoutes>
     )
 }

@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Download, EllipsisIcon, Plus } from 'lucide-react'
+import { toast } from 'react-toastify'
+import { Download, EllipsisIcon, Plus } from 'lucide-react'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
+import ListPagination, { PageSizeSelect } from '../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../Common/useListPagination'
+import { emptyListMessage } from '../../../Common/listPagination'
 import pdf_icon from '../../../assets/images/pdf-icon.png'
 import noAssign from '../../../assets/images/no-assign.png'
 import { useTeacherAssignments } from '../../../Common/Teacher/useTeacherAssignments'
@@ -49,12 +53,12 @@ const UnitTestsList = ({ items }) => {
     const [filters, setFilters] = useState(emptyFilters)
     const [exportModal, setExportModal] = useState(false)
     const [deletingId, setDeletingId] = useState('')
-    const [entriesPerPage, setEntriesPerPage] = useState(10)
     const subjects = assignments.subjects
     const classes = assignments.classes
     const sections = assignments.sectionsFor(filters.className)
 
     const filteredItems = useMemo(() => filterUnitTests(items, filters), [items, filters])
+    const pagination = useListPagination(filteredItems, { resetKey: JSON.stringify(filters) })
 
     const handleDelete = async (record) => {
         const label = record.entryId || record.title || 'this unit test'
@@ -62,6 +66,9 @@ const UnitTestsList = ({ items }) => {
         setDeletingId(record.id)
         try {
             await deleteUnitTest(record.id)
+        } catch (error) {
+            // Ownership-scoped API delete — keep the row and surface the server error.
+            toast.error(error?.message || 'Could not delete unit test.')
         } finally {
             setDeletingId('')
         }
@@ -84,9 +91,6 @@ const UnitTestsList = ({ items }) => {
                     >
                         Clear Filters
                     </button>
-                    <select className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full md:max-w-xs sm:max-w-full'>
-                        <option value=''>From Beginning</option>
-                    </select>
                 </div>
                 <div className='grid grid-cols-1 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:mt-8 mt-2'>
                     <div className='flex flex-col gap-y-2'>
@@ -167,18 +171,7 @@ const UnitTestsList = ({ items }) => {
                         </button>
                     </div>
                 </div>
-                <div className='flex gap-x-2 items-center my-2'>
-                    <select
-                        value={entriesPerPage}
-                        onChange={(event) => setEntriesPerPage(Number(event.target.value))}
-                        className='px-2 py-1.5 bg-white text-[#515DEF] border border-[#515DEF] rounded-md'
-                    >
-                        <option value={10}>10</option>
-                        <option value={20}>20</option>
-                        <option value={30}>30</option>
-                    </select>
-                    <span className='text-sm font-normal text-[#515DEF]'>Entries Per Page</span>
-                </div>
+                <PageSizeSelect pagination={pagination} className='my-2' />
                 <div className='relative overflow-x-auto'>
                     <table className='w-full text-sm text-left rtl:text-right'>
                         <thead className='text-xs bg-[#EDEEF5] whitespace-nowrap rounded-lg'>
@@ -196,7 +189,12 @@ const UnitTestsList = ({ items }) => {
                             </tr>
                         </thead>
                         <tbody>
-                            {filteredItems.slice(0, entriesPerPage).map((record) => (
+                            {filteredItems.length === 0 ? (
+                                <tr>
+                                    <td colSpan={10} className='px-2 py-8 text-center text-[#667085]'>{emptyListMessage(items.length)}</td>
+                                </tr>
+                            ) : null}
+                            {pagination.rows.map((record) => (
                                 <tr key={record.id} className='border-b text-[#667085] border-[#f2f4f7] hover:bg-[#f2f4f7]'>
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E] rounded-s-lg'>{record.entryId}</td>
                                     <td className='px-2 py-4'>{record.subject}</td>
@@ -243,22 +241,7 @@ const UnitTestsList = ({ items }) => {
                 </div>
             </div>
 
-            <div className='flex justify-between items-center px-4 mt-4'>
-                <p className='text-sm font-medium text-[#515DEF]'>
-                    Showing 1 to {Math.min(filteredItems.length, entriesPerPage)} of {filteredItems.length} entries
-                </p>
-                <div className='flex justify-center gap-x-2 flex-wrap'>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronLeft size={16} />
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                        1
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronRight size={16} />
-                    </button>
-                </div>
-            </div>
+            <ListPagination pagination={pagination} />
 
             <ExportModal
                 exportModal={exportModal}

@@ -109,6 +109,7 @@ PERMISSIONS: list[tuple[str, str]] = [
     ("ops.write", "Change campus ops collections for your vertical"),
     ("campus_audit.read", "View campus audit collections (JD Audit + Process/Quality)"),
     ("campus_audit.write", "Change campus audit collections for your auditor role"),
+    ("campus_audit.respond", "Respond to audit observations assigned to your department"),
     ("activities.read", "View cultural, sports and competition activities"),
     ("activities.write", "Add, change and remove activities"),
     ("activities.approve", "Approve or reject an activity"),
@@ -410,7 +411,8 @@ for _code, _perms in ROLE_PERMISSIONS.items():
         for _p in ("frontoffice.read", "frontoffice.write"):
             if _p not in _perms:
                 _perms.append(_p)
-    if _code in {"principal", "director"} and "frontoffice.read" not in _perms:
+    if _code in {"principal", "director", "jointdirectorassistant"} and "frontoffice.read" not in _perms:
+        # Joint Director Assistant: gate passes read-only (front_office service limits which collections).
         _perms.append("frontoffice.read")
 
 # Ops campus collections (library / gate / transport / stores / JD / biometric).
@@ -462,3 +464,13 @@ for _code, _perms in ROLE_PERMISSIONS.items():
         _perms.append("campus_audit.read")
     if _code in _CAMPUS_AUDIT_WRITERS and "campus_audit.write" not in _perms:
         _perms.append("campus_audit.write")
+
+# Department heads that receive audit observations (must match campus_audit_collections.RECIPIENT_ROLES).
+AUDIT_RECIPIENT_ROLES = {
+    "housekeepingmanager", "maintenancemanager", "itsupportmanager", "transportmanager", "canteenmanager",
+    "stationerystoremanager", "librarian", "gatekeepermanager", "accounthead", "hr", "prm", "fileroom",
+    "principal", "coordinator",
+}
+for _code, _perms in ROLE_PERMISSIONS.items():
+    if _code in AUDIT_RECIPIENT_ROLES and "campus_audit.respond" not in _perms:
+        _perms.append("campus_audit.respond")

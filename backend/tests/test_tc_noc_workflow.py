@@ -23,6 +23,7 @@ ADMIN = (settings.admin_seed_email, settings.admin_seed_password)
 TM = ("transportmanager@qmis.edu", "transport123")
 LIBRARIAN = ("librarian@qmis.edu", "librarian123")
 STORE = ("stationerystoremanager@qmis.edu", "stationery123")
+ACCOUNT_HEAD = ("accounthead@qmis.edu", "accounts123")
 TEACHER = (settings.teacher_seed_email, settings.teacher_seed_password)
 
 
@@ -98,6 +99,7 @@ def _approve_pending_nocs(client, ref: str, except_roles: set[str] | None = None
         "transportmanager": TM,
         "librarian": LIBRARIAN,
         "stationerystoremanager": STORE,
+        "accounthead": ACCOUNT_HEAD,
     }
     for noc in body.get("nocs") or []:
         if noc.get("status") != "Pending":
@@ -106,9 +108,7 @@ def _approve_pending_nocs(client, ref: str, except_roles: set[str] | None = None
         if role in except_roles:
             continue
         login = role_logins.get(role)
-        if not login:
-            # accounthead may not be seeded — use admin DB path via librarian as fallback skip
-            continue
+        assert login, f"No seeded login for NOC role {role}"
         headers = _login(client, login[0], login[1])
         res = client.post(
             f"/api/v1/tc-requests/{ref}/noc",
@@ -136,20 +136,8 @@ def test_without_transport_still_requires_dues_manager_nocs(client):
     # Approve dues managers then forward.
     _approve_pending_nocs(client, body["id"])
     current = client.get(f"/api/v1/tc-requests/{body['id']}", headers=admin).json()
-    # accounthead may still be pending if role exists but has no seed login
-    pending = [n for n in current["nocs"] if n["status"] == "Pending"]
-    if pending:
-        # Mark remaining pending NOCs approved in DB for forwardability.
-        from app.models import TcRequest, TcRequestNoc
-        with SessionLocal() as db:
-            row = db.scalar(select(TcRequest).where(TcRequest.code == body["id"]))
-            for noc in db.scalars(select(TcRequestNoc).where(TcRequestNoc.tc_request_id == row.id)).all():
-                if noc.status == "Pending":
-                    noc.status = "Approved"
-                    noc.remarks = "seed-approved"
-            if row.status == "Pending Manager NOCs":
-                row.status = "Pending PRM Review"
-            db.commit()
+    assert [n for n in current["nocs"] if n["status"] == "Pending"] == []
+    assert current["status"] == "Pending PRM Review"
     forwarded = client.post(f"/api/v1/tc-requests/{body['id']}/forward", headers=admin, json={"remarks": "ok"})
     assert forwarded.status_code == 200, forwarded.text
     assert forwarded.json()["status"] == "Pending Super Admin Approval"
@@ -204,14 +192,6 @@ def test_transport_student_routes_to_transport_manager_noc(client):
 
     # Approve other dues managers first; leave transport for TM API assert.
     _approve_pending_nocs(client, body["id"], except_roles={"transportmanager"})
-    from app.models import TcRequest, TcRequestNoc
-    with SessionLocal() as db:
-        row = db.scalar(select(TcRequest).where(TcRequest.code == body["id"]))
-        for noc in db.scalars(select(TcRequestNoc).where(TcRequestNoc.tc_request_id == row.id)).all():
-            if noc.role_code != "transportmanager" and noc.status == "Pending":
-                noc.status = "Approved"
-                noc.remarks = "seed-approved"
-        db.commit()
 
     noc = client.post(
         f"/api/v1/tc-requests/{body['id']}/noc",

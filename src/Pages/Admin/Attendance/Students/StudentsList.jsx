@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
-import { Calendar, ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { Calendar, Download } from 'lucide-react'
 import ExportModal from '../../../../Common/CommonComponents/ExportModal'
+import ListPagination from '../../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../../Common/useListPagination'
 import {
     CLASS_OPTIONS,
     filterStudentAttendance,
@@ -11,6 +13,7 @@ import {
     STUDENT_ATTENDANCE,
 } from './studentAttendanceData'
 import { canUseAdminAttendanceApi, loadStudentAttendance, toIsoDate } from '../../../../services/adminAttendanceApi'
+import { runAttendanceSyncApi } from '../../../../services/attendanceApi'
 import { useAttendanceQuery } from '../useAttendanceQuery'
 
 const emptyFilters = { search: '', className: '', section: '' }
@@ -39,6 +42,9 @@ const StudentsList = () => {
                 : filterStudentAttendance(STUDENT_ATTENDANCE, filters),
         [apiMode, apiRecords, filters],
     )
+    const pagination = useListPagination(filteredRecords, {
+        resetKey: [filters.search, filters.className, filters.section, selectedDate?.getTime()].join('|'),
+    })
     const counts = useMemo(() => {
         const tally = {}
         filteredRecords.forEach((record) => {
@@ -52,6 +58,26 @@ const StudentsList = () => {
         setSelectedDate(new Date())
     }
 
+    const [sync, setSync] = useState({ busy: false, error: '', message: '' })
+    const runSync = async () => {
+        if (sync.busy) return
+        const date = toIsoDate(selectedDate || new Date())
+        setSync({ busy: true, error: '', message: '' })
+        try {
+            const result = await runAttendanceSyncApi({ date })
+            const s = result?.students || {}
+            setSync({
+                busy: false,
+                error: '',
+                message: `Biometric sync for ${date}: ${s.created || 0} new, ${s.updated || 0} updated, `
+                    + `${s.manualKept || 0} manual marks kept, ${result?.skippedCount || 0} punches not matched.`,
+            })
+            query.reload()
+        } catch (err) {
+            setSync({ busy: false, error: err?.message || 'Could not run the biometric sync.', message: '' })
+        }
+    }
+
     return (
         <section>
             <div className='bg-white rounded-2xl shadow-md p-4'>
@@ -63,6 +89,20 @@ const StudentsList = () => {
                     >
                         Clear Filters
                     </button>
+                    {apiMode && (
+                        <div className='flex flex-col items-end gap-y-1'>
+                            <button
+                                type='button'
+                                onClick={runSync}
+                                disabled={sync.busy}
+                                className='bg-white text-[#515DEF] text-sm px-4 py-1.5 border border-[#515DEF] rounded-lg hover:opacity-90 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
+                            >
+                                {sync.busy ? 'Syncing…' : 'Run biometric sync for this date'}
+                            </button>
+                            {sync.message && <p role='status' className='text-xs text-[#027A48]'>{sync.message}</p>}
+                            {sync.error && <p role='alert' className='text-xs text-[#B42318]'>{sync.error}</p>}
+                        </div>
+                    )}
                 </div>
                 <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
                     <div className='flex flex-col gap-y-2'>
@@ -154,8 +194,9 @@ const StudentsList = () => {
                             <p key={warning} role='status' className='text-xs text-[#B54708]'>{warning}</p>
                         ))}
                         <p className='text-xs text-[#667085]'>
-                            Marks saved by teachers for the chosen date. Punch-in and punch-out times are not stored for
-                            students, so the table shows when attendance was marked and its In / Out note.
+                            Marks saved by teachers, or filled from biometric punches by the sync (In / Out shows
+                            &quot;Biometric&quot;), for the chosen date. A teacher&apos;s mark always wins over the sync.
+                            The table shows when attendance was marked and its In / Out note.
                             {filters.className && !filters.section
                                 ? ' Students nobody has marked yet are listed as "Not marked".'
                                 : ' Choose a class without a section to also see students who are not marked yet.'}
@@ -190,7 +231,12 @@ const StudentsList = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {filteredRecords.map((record) => (
+                            {filteredRecords.length === 0 ? (
+                                <tr>
+                                    <td colSpan={6} className='px-2 py-8 text-center text-[#667085]'>No records match the filters.</td>
+                                </tr>
+                            ) : null}
+                            {pagination.rows.map((record) => (
                                 <tr key={record.id} className='border-b text-[#667085] border-[#f2f4f7] hover:bg-[#f2f4f7]'>
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E] rounded-s-lg'>{record.admissionNo}</td>
                                     <td className='px-2 py-4'>{record.studentName}</td>
@@ -213,24 +259,7 @@ const StudentsList = () => {
                 )}
             </div>
 
-            <div className='flex justify-between items-center px-4 mt-4'>
-                <p className='text-sm font-medium text-[#515DEF]'>
-                    {apiMode && query.status !== 'ready'
-                        ? ''
-                        : `Showing 1 to ${filteredRecords.length} of ${filteredRecords.length} entries`}
-                </p>
-                <div className='flex gap-x-2'>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronLeft size={16} />
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                        1
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronRight size={16} />
-                    </button>
-                </div>
-            </div>
+            {apiMode && query.status !== 'ready' ? null : <ListPagination pagination={pagination} showPageSize />}
 
             <ExportModal
                 exportModal={exportModal}

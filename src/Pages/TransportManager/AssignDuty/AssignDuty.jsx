@@ -1,34 +1,67 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
-import { Calendar, EllipsisIcon, ChevronLeft, ChevronRight, Plus, Download } from 'lucide-react'
+import { Calendar, EllipsisIcon, Plus, Download } from 'lucide-react'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
+import ListPagination, { PageSizeSelect } from '../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../Common/useListPagination'
+import { emptyListMessage } from '../../../Common/listPagination'
+import { filterListRows } from '../../../Common/listFiltering'
 import DeleteRequestModal from '../../../Common/CommonComponents/DeleteRequestModal'
+import { canShowDeleteOption } from '../../../Common/CommonComponents/approvalGates'
+import { useAuth } from '../../../context/AuthContext'
 import { toast } from 'react-toastify'
 import { deleteDuty, getDuties, hydrateDutiesFromApi, SHIFTS } from './assignDutyData'
 
 const AssignDuty = () => {
+    const { role } = useAuth() || {}
+    const showDelete = canShowDeleteOption(role)
     const [duties, setDuties] = useState(() => getDuties())
     useEffect(() => {
         hydrateDutiesFromApi().finally(() => setDuties(getDuties()))
     }, [])
 
-    const [fromDate, setFromDate] = useState(new Date())
-    const [toDate, setToDate] = useState(new Date())
+    const [fromDate, setFromDate] = useState(null)
+    const [toDate, setToDate] = useState(null)
+    const [search, setSearch] = useState('')
+    const [shift, setShift] = useState('')
     const [exportModal, setExportModal] = useState(false)
+
+    const filteredDuties = useMemo(
+        () => filterListRows(duties, {
+            search,
+            searchKeys: ['dutyId', 'driverName', 'driverId', 'vehicleNumber', 'routeName', 'dutyDate', 'shift'],
+            equals: { shift },
+            fromDate,
+            toDate,
+            dateKeys: ['dutyDate'],
+        }),
+        [duties, search, shift, fromDate, toDate],
+    )
+    const pagination = useListPagination(filteredDuties, {
+        resetKey: [search, shift, fromDate?.getTime(), toDate?.getTime()].join('|'),
+    })
+
+    const clearFilters = () => {
+        setSearch('')
+        setShift('')
+        setFromDate(null)
+        setToDate(null)
+    }
     const [deleteModal, setDeleteModal] = useState(false)
     const [pendingDeleteId, setPendingDeleteId] = useState(null)
     const [deleting, setDeleting] = useState(false)
 
     const openDelete = (dutyId) => {
+        if (!showDelete) return
         setPendingDeleteId(dutyId)
         setDeleteModal(true)
     }
 
     const handleConfirmDelete = async () => {
-        if (!pendingDeleteId || deleting) return
+        if (!showDelete || !pendingDeleteId || deleting) return
         setDeleting(true)
         const result = await deleteDuty(pendingDeleteId)
         setDeleting(false)
@@ -46,21 +79,18 @@ const AssignDuty = () => {
         <section>
             <div className='bg-white rounded-2xl shadow-md p-4'>
                 <div className='flex justify-between md:items-center sm:items-stretch md:flex-row sm:flex-col flex-col gap-y-4'>
-                    <button type='button' className='bg-[#515DEF] text-white uppercase text-sm px-6 py-1.5 border border-[#515DEF] rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer'>
+                    <button type='button' onClick={clearFilters} className='bg-[#515DEF] text-white uppercase text-sm px-6 py-1.5 border border-[#515DEF] rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer'>
                         Clear Filters
                     </button>
-                    <select className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full md:max-w-xs sm:max-w-full'>
-                        <option value=''>From Beginning</option>
-                    </select>
                 </div>
                 <div className='grid grid-cols-1 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:mt-8 mt-2'>
                     <div className='flex flex-col gap-y-2'>
                         <label htmlFor='search' className='text-base font-medium text-[#808080]'>Search</label>
-                        <input type='text' id='search' placeholder='Duty ID, driver, route...' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full' />
+                        <input type='text' id='search' value={search} onChange={(e) => setSearch(e.target.value)} placeholder='Duty ID, driver, route...' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full' />
                     </div>
                     <div className='flex flex-col gap-y-2'>
                         <label htmlFor='shift-filter' className='text-base font-medium text-[#808080]'>Shift</label>
-                        <select id='shift-filter' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'>
+                        <select id='shift-filter' value={shift} onChange={(e) => setShift(e.target.value)} className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'>
                             <option value=''>All</option>
                             {SHIFTS.map((shift) => (
                                 <option key={shift} value={shift}>{shift}</option>
@@ -119,16 +149,7 @@ const AssignDuty = () => {
                         </button>
                     </div>
                 </div>
-                <div className='flex gap-x-2 items-center my-2'>
-                    <select className='px-2 py-1.5 bg-white text-[#515DEF] border border-[#515DEF] rounded-md'>
-                        <option value='10'>10</option>
-                        <option value='20'>20</option>
-                        <option value='30'>30</option>
-                        <option value='40'>40</option>
-                        <option value='50'>50</option>
-                    </select>
-                    <span className='text-sm font-normal text-[#515DEF]'>Entries Per Page</span>
-                </div>
+                <PageSizeSelect pagination={pagination} className='my-2' />
                 <div className='relative overflow-x-auto'>
                     <table className='w-full text-sm text-left rtl:text-right'>
                         <thead className='text-xs bg-[#EDEEF5] whitespace-nowrap rounded-lg'>
@@ -146,7 +167,12 @@ const AssignDuty = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {duties.map((duty) => (
+                            {filteredDuties.length === 0 ? (
+                                <tr>
+                                    <td colSpan={10} className='px-2 py-8 text-center text-[#667085]'>{emptyListMessage(duties.length)}</td>
+                                </tr>
+                            ) : null}
+                            {pagination.rows.map((duty) => (
                                 <tr key={duty.id} className='border-b text-[#667085] border-[#f2f4f7] hover:bg-[#f2f4f7] rounded-lg'>
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E] rounded-s-lg'>{duty.dutyId}</td>
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E]'>{duty.driverName}</td>
@@ -171,13 +197,15 @@ const AssignDuty = () => {
                                             >
                                                 Edit
                                             </NavLink>
-                                            <button
-                                                type='button'
-                                                onClick={() => openDelete(duty.id)}
-                                                className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
-                                            >
-                                                Delete
-                                            </button>
+                                            {showDelete ? (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => openDelete(duty.id)}
+                                                    className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
+                                                >
+                                                    Delete
+                                                </button>
+                                            ) : null}
                                         </Dropdown>
                                     </td>
                                 </tr>
@@ -187,30 +215,15 @@ const AssignDuty = () => {
                 </div>
             </div>
 
-            <div className='flex justify-between items-center px-4 mt-4'>
-                <p className='text-sm font-medium text-[#515DEF]'>
-                    Showing 1 to {duties.length} of {duties.length} entries
-                </p>
-                <div className='flex justify-center gap-x-2 flex-wrap'>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronLeft size={16} />
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                        1
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronRight size={16} />
-                    </button>
-                </div>
-            </div>
+            <ListPagination pagination={pagination} />
 
             <ExportModal
                 exportModal={exportModal}
                 setExportModal={setExportModal}
                 filename='assignduty'
                 title='AssignDuty'
-                rows={Array.isArray(duties) ? duties : []}
-                exportDescription={<>You are exporting {Array.isArray(duties) ? duties.length : 0} record(s).</>}
+                rows={filteredDuties}
+                exportDescription={<>You are exporting {filteredDuties.length} record(s).</>}
             />
             <DeleteRequestModal
                 deleteRequestModal={deleteModal}

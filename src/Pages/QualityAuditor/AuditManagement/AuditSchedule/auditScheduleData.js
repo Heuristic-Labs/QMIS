@@ -2,7 +2,14 @@ import { addDays } from 'date-fns'
 import { generateId, toDateKey } from '../../../../Common/MeetingsCalendar/utils/dateHelpers'
 import { DEPARTMENTS, FREQUENCIES, getMyAudits } from '../MyAudits/myAuditsData'
 
-import { loadCampusJson, saveCampusJson, hydrateCampusKey, usesCampusApiForKey } from '../../../../services/campusJsonStore'
+import {
+    loadCampusJson,
+    saveCampusJson,
+    persistCampusJson,
+    hydrateCampusKey,
+    usesCampusApiForKey,
+    getCampusLoadState,
+} from '../../../../services/campusJsonStore'
 export { DEPARTMENTS, FREQUENCIES }
 
 export const SCHEDULE_STATUSES = ['Scheduled', 'Pending', 'In Progress', 'Completed', 'Overdue']
@@ -16,6 +23,8 @@ export const statusBadgeColor = {
 }
 
 const STORAGE_KEY = 'quality-auditor-audit-schedule'
+export const SCHEDULE_STORAGE_KEY = STORAGE_KEY
+export const getAuditSchedulesLoadState = () => getCampusLoadState(STORAGE_KEY)
 
 export const parseDisplayDate = (value) => {
     const [day, month, year] = value.split('-').map(Number)
@@ -277,7 +286,14 @@ export const saveAuditSchedules = (records) => {
     saveCampusJson(STORAGE_KEY, records)
 }
 
-export const addAuditSchedule = (payload) => {
+/** Saves a new schedule; resolves `{ success, message?, record? }` only after the server confirms. */
+export const addAuditSchedule = async (payload) => {
+    const loadState = getCampusLoadState(STORAGE_KEY)
+    if (loadState.api && loadState.status !== 'loaded') {
+        return { success: false, message: loadState.error || 'Schedules have not loaded yet. Refresh and try again.' }
+    }
+    if (!String(payload?.auditName || '').trim()) return { success: false, message: 'Schedule name is required.' }
+    if (!payload?.startDate) return { success: false, message: 'Start date is required.' }
     const current = getAuditSchedules().filter((item) => !item.parentScheduleId)
     const scheduleId = `SCH-QA-${Date.now()}`
     const record = buildSchedule({
@@ -294,10 +310,10 @@ export const addAuditSchedule = (payload) => {
                     : (payload.recurrenceType || 'Ad-hoc'),
         assignedDate: payload.startDate,
         dueDate: payload.startDate,
-        assignedBy: payload.assignedBy || 'Quality Audit Manager',
+        assignedBy: payload.assignedBy || 'Quality Auditor',
         status: 'Scheduled',
     })
-    const next = [...current, {
+    const saved = {
         ...record,
         isRecurring: payload.isRecurring,
         recurrenceType: payload.isRecurring ? payload.recurrenceType : '',
@@ -311,10 +327,10 @@ export const addAuditSchedule = (payload) => {
         rubric2: payload.rubric2 || '',
         rubric3: payload.rubric3 || '',
         rubric4: payload.rubric4 || '',
-    }]
-    const materialized = materializeOccurrences(next)
-    saveAuditSchedules(materialized)
-    return materialized
+    }
+    const result = await persistCampusJson(STORAGE_KEY, materializeOccurrences([...current, saved]))
+    if (result?.success === false) return { success: false, message: result.message || 'Could not save the schedule.' }
+    return { success: true, record: saved }
 }
 
 const coerceScheduleRecords = (stored) => {
@@ -343,6 +359,8 @@ export const getAuditSchedules = () => {
     } catch {
         records = DEFAULT_AUDIT_SCHEDULES
     }
+    // Server mode: an unloaded or failed collection is not data — never show demo schedules.
+    if (usesCampusApiForKey(STORAGE_KEY) && !fromStore) return []
     records = migrateSchedules(records)
     // Only backfill demo defaults when running purely offline — never overwrite API SoT.
     if (!usesCampusApiForKey(STORAGE_KEY) && !fromStore) {
@@ -373,6 +391,7 @@ export const buildSeedCalendarEvents = () => {
     const today = new Date()
     const todayKey = toDateKey(today)
     const events = schedulesToCalendarEvents(getAuditSchedules())
+    if (usesCampusApiForKey(STORAGE_KEY)) return events
 
     if (!events.some((event) => event.date === todayKey)) {
         events.unshift({

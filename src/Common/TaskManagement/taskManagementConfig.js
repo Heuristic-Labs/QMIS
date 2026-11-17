@@ -18,9 +18,10 @@ export const statusBadgeColor = {
 export const ASSIGNMENT_HIERARCHY = {
     [ROLES.SUPER_ADMIN]: [ROLES.ADMIN],
     [ROLES.ADMIN]: [ROLES.DIRECTOR],
-    [ROLES.DIRECTOR]: [ROLES.PRINCIPAL, ROLES.PRM],
+    [ROLES.DIRECTOR]: [ROLES.PRINCIPAL, ROLES.PRM, ROLES.PRO],
     [ROLES.PRINCIPAL]: [ROLES.COORDINATOR, ROLES.TEACHER, ROLES.LIBRARIAN],
     [ROLES.PRM]: [ROLES.GATEKEEPER_MANAGER],
+    [ROLES.PRO]: [ROLES.GATEKEEPER_MANAGER],
     [ROLES.GATEKEEPER_MANAGER]: [ROLES.GATEKEEPER],
     // Ops / audit managers that already have Task Management view (#51)
     [ROLES.HOUSEKEEPING_MANAGER]: [ROLES.GATEKEEPER],
@@ -54,6 +55,7 @@ export const ROLE_LABELS = {
     [ROLES.ACCOUNT_HEAD]: 'Finance',
     [ROLES.PRINCIPAL]: 'Principal',
     [ROLES.PRM]: 'Front Office (PRM)',
+    [ROLES.PRO]: 'PRO',
     [ROLES.COORDINATOR]: 'Coordinator',
     [ROLES.TEACHER]: 'Teacher',
     [ROLES.LIBRARIAN]: 'Librarian',
@@ -78,6 +80,7 @@ export const ROUTE_BASE_BY_ROLE = {
     [ROLES.JOINT_DIRECTOR_AUDIT]: '/joint-director-audit',
     [ROLES.ACCOUNT_HEAD]: '/account-head',
     [ROLES.PRM]: '/front-office',
+    [ROLES.PRO]: '/pro',
     [ROLES.COORDINATOR]: '/coordinator',
     [ROLES.TEACHER]: '/teacher',
     [ROLES.LIBRARIAN]: '/librarian',

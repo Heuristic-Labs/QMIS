@@ -6,6 +6,7 @@ import {
     forwardTcRequestApi,
     getTcRequestApi,
     listTcRequestsApi,
+    overrideTcNocApi,
     rejectTcRequestAtPrmApi,
 } from '../../services/tcApi'
 import { dmyToIso, isoToDmy } from '../../services/documentsApi'
@@ -83,6 +84,8 @@ const mapApiRequest = (row) => ({
     nocs: Array.isArray(row.nocs) ? row.nocs : [],
     pendingNocCount: row.pendingNocCount ?? 0,
     allNocsComplete: Boolean(row.allNocsComplete),
+    overriddenNocCount: row.overriddenNocCount ?? 0,
+    history: Array.isArray(row.history) ? row.history : [],
     requestedOn: isoToDmy(row.requestedOn) || row.requestedOn,
     lastDateOfAttendance: isoToDmy(row.lastDateOfAttendance) || row.lastDateOfAttendance || '—',
     forwardedOn: isoToDmy(row.forwardedOn) || row.forwardedOn,
@@ -170,6 +173,16 @@ export const getPendingManagerNocCount = () =>
 
 export const decideTcNocViaApi = async (ref, decision, remarks) => {
     const mapped = mapApiRequest(await decideTcNocApi(ref, decision, remarks))
+    apiRequests = apiRequests.map((item) => (item.id === mapped.id ? mapped : item))
+    return mapped
+}
+
+/** Roles the backend allows to override a pending manager NOC (reason mandatory). */
+export const TC_NOC_OVERRIDE_ROLES = ['admin', 'superadmin', 'managing_director']
+export const TC_NOC_OVERRIDE_REASON_MIN = 10
+
+export const overrideTcNocViaApi = async (ref, roleCode, reason) => {
+    const mapped = mapApiRequest(await overrideTcNocApi(ref, roleCode, reason))
     apiRequests = apiRequests.map((item) => (item.id === mapped.id ? mapped : item))
     return mapped
 }

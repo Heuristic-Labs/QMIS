@@ -38,8 +38,12 @@ def test_pro_path_prefix_helper_avoids_process_auditor():
 
 
 def test_pro_sidebar_and_breadcrumb_use_segment_match():
+    # The sidebar and header search share one menu resolver.
     sidebar = _read("src", "Common", "CommonSidebar", "CommonSidebar.jsx")
-    assert "isPathUnder(location.pathname, '/pro')" in sidebar
+    assert "resolveSidebarLinks(location.pathname, authRole)" in sidebar
+    resolver = _read("src", "Common", "CommonSidebar", "resolveSidebarLinks.js")
+    assert "isPathUnder(pathname, '/pro')" in resolver
+    assert resolver.index("'/process-auditor'") < resolver.index("isPathUnder(pathname, '/pro')")
     crumbs = _read("src", "Common", "CommonBreadcrumb", "breadcrumbMappings.js")
     assert "proSidebarLinks" in crumbs
     assert "prefix: '/pro'" in crumbs

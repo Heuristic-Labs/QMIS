@@ -3,10 +3,13 @@ import { NavLink, useLocation } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
-import { Calendar, EllipsisIcon, ChevronLeft, ChevronRight, Download, Plus } from 'lucide-react'
+import { Calendar, EllipsisIcon, Download, Plus } from 'lucide-react'
 import mo_user from '../../../assets/images/no-profile.png'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
+import ListPagination, { PageSizeSelect } from '../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../Common/useListPagination'
+import { emptyListMessage } from '../../../Common/listPagination'
 import {
     STATUS_OPTIONS,
     deleteStudentGatePass,
@@ -17,15 +20,18 @@ import {
     statusBadgeColor,
 } from './gatePassData'
 import { frontOfficeApiOn } from '../frontOfficeStore'
+import { canShowDeleteOption } from '../../../Common/CommonComponents/approvalGates'
+import { useAuth } from '../../../context/AuthContext'
 
 const GatePassList = () => {
+    const { role } = useAuth() || {}
+    const showDelete = canShowDeleteOption(role)
     const location = useLocation()
     const [fromDate, setFromDate] = useState(null)
     const [toDate, setToDate] = useState(null)
     const [exportModal, setExportModal] = useState(false)
     const [search, setSearch] = useState('')
     const [status, setStatus] = useState('')
-    const [entriesPerPage, setEntriesPerPage] = useState(10)
     const [records, setRecords] = useState(() => (frontOfficeApiOn() ? [] : getStudentGatePasses()))
     const [loadError, setLoadError] = useState('')
 
@@ -57,7 +63,10 @@ const GatePassList = () => {
         [records, search, status, fromDate, toDate],
     )
 
-    const visibleRecords = filteredRecords.slice(0, entriesPerPage)
+    const pagination = useListPagination(filteredRecords, {
+        resetKey: [search, status, fromDate?.getTime(), toDate?.getTime()].join('|'),
+    })
+    const visibleRecords = pagination.rows
 
     const clearFilters = () => {
         setSearch('')
@@ -67,6 +76,7 @@ const GatePassList = () => {
     }
 
     const handleDelete = async (id) => {
+        if (!showDelete) return
         const result = await deleteStudentGatePass(id)
         if (!result.success) {
             toast.error(result.message || 'Delete failed.')
@@ -88,9 +98,6 @@ const GatePassList = () => {
                     >
                         Clear Filters
                     </button>
-                    <select className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full md:max-w-xs sm:max-w-full'>
-                        <option value=''>From Beginning</option>
-                    </select>
                 </div>
                 <div className='grid grid-cols-1 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:mt-8 mt-2'>
                     <div className='flex flex-col gap-y-2'>
@@ -170,20 +177,7 @@ const GatePassList = () => {
                         </button>
                     </div>
                 </div>
-                <div className='flex gap-x-2 items-center my-2'>
-                    <select
-                        value={entriesPerPage}
-                        onChange={(e) => setEntriesPerPage(Number(e.target.value))}
-                        className='px-2 py-1.5 bg-white text-[#515DEF] border border-[#515DEF] rounded-md'
-                    >
-                        <option value={10}>10</option>
-                        <option value={20}>20</option>
-                        <option value={30}>30</option>
-                        <option value={40}>40</option>
-                        <option value={50}>50</option>
-                    </select>
-                    <span className='text-sm font-normal text-[#515DEF]'>Entries Per Page</span>
-                </div>
+                <PageSizeSelect pagination={pagination} className='my-2' />
                 <div className='relative overflow-x-auto'>
                     <table className='w-full text-sm text-left rtl:text-right'>
                         <thead className='text-xs bg-[#EDEEF5] whitespace-nowrap rounded-lg'>
@@ -206,7 +200,7 @@ const GatePassList = () => {
                             {visibleRecords.length === 0 && (
                                 <tr>
                                     <td colSpan={12} className='px-2 py-10 text-center text-[#667085]'>
-                                        No student gate passes found.
+                                        {emptyListMessage(records.length)}
                                     </td>
                                 </tr>
                             )}
@@ -243,13 +237,15 @@ const GatePassList = () => {
                                             >
                                                 Edit
                                             </NavLink>
-                                            <button
-                                                type='button'
-                                                onClick={() => handleDelete(record.id)}
-                                                className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
-                                            >
-                                                Delete
-                                            </button>
+                                            {showDelete ? (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => handleDelete(record.id)}
+                                                    className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
+                                                >
+                                                    Delete
+                                                </button>
+                                            ) : null}
                                         </Dropdown>
                                     </td>
                                 </tr>
@@ -259,24 +255,7 @@ const GatePassList = () => {
                 </div>
             </div>
 
-            <div className='flex justify-between items-center px-4 mt-4'>
-                <p className='text-sm font-medium text-[#515DEF]'>
-                    {filteredRecords.length === 0
-                        ? 'Showing 0 entries'
-                        : `Showing 1 to ${visibleRecords.length} of ${filteredRecords.length} entries`}
-                </p>
-                <div className='flex justify-center gap-x-2 flex-wrap'>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronLeft size={16} />
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                        1
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronRight size={16} />
-                    </button>
-                </div>
-            </div>
+            <ListPagination pagination={pagination} />
 
             <ExportModal
                 exportModal={exportModal}

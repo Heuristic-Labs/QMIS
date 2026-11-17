@@ -1,4 +1,5 @@
 import React from 'react'
+import LostFoundRegister from '../Common/demoDomain/LostFoundRegister'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/Director/Dashboard/Dashboard'
 import AnnouncementList from '../Pages/Director/Announcement/AnnouncementList'
@@ -123,6 +124,7 @@ const DirectorRoutes = () => {
             <Route path="/director/student-allocation/review/:id" element={<Navigate to="/director/dashboard" replace />} />
             <Route path="/director/student-allocation/allocate/:id" element={<Navigate to="/director/dashboard" replace />} />
             <Route path="*" element={<Navigate to="/director/dashboard" replace />} />
+            <Route path="/director/lost-found" element={<LostFoundRegister />} />
         </ReactRoutes>
     )
 }

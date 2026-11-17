@@ -58,7 +58,7 @@ AUDIT_ASSIGNMENT_ROLES = {
 
 _SUBJECTS = {
     "gate-visitors": "QMIS ERP gate record updated",
-    "it-support-tickets": "QMIS ERP IT ticket updated",
+    "it-support-tickets": "QMIS ERP ticket updated",
     "it-requests": "QMIS ERP IT request updated",
     "canteen-orders": "QMIS ERP canteen order updated",
     "canteen-requests": "QMIS ERP canteen request updated",

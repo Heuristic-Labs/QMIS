@@ -42,7 +42,7 @@ const AddVehicleMaintenance = () => {
         const result = await upsertMaintenanceRecord(isEdit ? { ...record, ...values, id: record.id } : values)
         setSaving(false)
         if (result?.success === false) {
-            toast.error(result.message || 'Maintenance record saved locally — API push failed.')
+            toast.error(result.message || 'Maintenance record was not saved — the server did not accept it.')
             return
         }
         toast.success(result?.api

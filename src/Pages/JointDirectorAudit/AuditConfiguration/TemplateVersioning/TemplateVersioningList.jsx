@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import Dropdown from '../../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../../Common/CommonComponents/ExportModal'
+import { filterListRows } from '../../../../Common/listFiltering'
 import TemplateVersionCompareModal from './TemplateVersionCompareModal'
 import TemplateVersionViewModal from './TemplateVersionViewModal'
 import {
@@ -50,20 +51,19 @@ const TemplateVersioningList = () => {
     const [viewModal, setViewModal] = useState({ open: false, version: null })
     const [compareModal, setCompareModal] = useState({ open: false, version: null })
 
-    const filteredVersions = useMemo(() => versions
-        .filter((item) => {
-            const searchValue = search.trim().toLowerCase()
-            const matchesSearch = !searchValue
-                || item.version.toLowerCase().includes(searchValue)
-                || item.templateName.toLowerCase().includes(searchValue)
-                || item.createdBy.toLowerCase().includes(searchValue)
-            const matchesTemplate = !templateFilter || item.templateId === templateFilter
-            const matchesStatus = !statusFilter || item.status === statusFilter
-
-            return matchesSearch && matchesTemplate && matchesStatus
+    const filteredVersions = useMemo(() => {
+        const filtered = filterListRows(versions, {
+            search,
+            searchKeys: ['version', 'templateName', 'createdBy'],
+            equals: {
+                templateId: templateFilter,
+                status: statusFilter,
+            },
         })
-        .sort((a, b) => b.publishedDate.localeCompare(a.publishedDate) || b.version.localeCompare(a.version)),
-    [versions, search, templateFilter, statusFilter])
+        return [...filtered].sort(
+            (a, b) => b.publishedDate.localeCompare(a.publishedDate) || b.version.localeCompare(a.version),
+        )
+    }, [versions, search, templateFilter, statusFilter])
 
     const clearFilters = () => {
         setSearch('')

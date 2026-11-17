@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { X } from 'lucide-react'
 import { getNextStatusOptions, statusBadgeColor, TASK_STATUSES } from '../taskManagementConfig'
+import { TASK_ATTACHMENT_RESOURCE } from '../taskManagementData'
+import ResourceAttachments from '../../CommonComponents/ResourceAttachments'
 
 /**
  * onSave(taskId, status, remark) may be synchronous (local mode) or return a promise resolving to
@@ -62,6 +64,9 @@ const UpdateTaskStatusModal = ({
                         <p className='text-base font-medium text-[#1E1E1E]'>{task.title}</p>
                         <p className='text-xs text-[#667085] mt-1'>{task.taskId}</p>
                     </div>
+                    {task.fromApi && (
+                        <ResourceAttachments resourceType={TASK_ATTACHMENT_RESOURCE} resourceId={task.id} canUpload />
+                    )}
                     <div>
                         <p className='text-sm text-[#808080] mb-1'>Current Status</p>
                         <span className={`inline-block px-2 py-1 rounded-lg text-xs font-semibold ${statusBadgeColor[task.status] ?? ''}`}>

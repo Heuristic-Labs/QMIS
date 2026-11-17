@@ -1,4 +1,5 @@
 import React from 'react'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Navigate, Route, Routes as ReactRoutes } from 'react-router-dom'
 import CameraRegister from '../Pages/Admin/CameraManagement/CameraRegister'
 import Dashboard from '../Pages/CctvRoom/Dashboard/Dashboard'
@@ -80,6 +81,7 @@ const CctvRoomRoutes = () => (
 
         <Route path="/cctv-room" element={<Navigate to="/cctv-room/dashboard" replace />} />
         <Route path="/cctv-room/*" element={<Navigate to="/cctv-room/dashboard" replace />} />
+        {staffCommonRoutes('/cctv-room', 'cctvRoom', 'CCTV Room', { leaveKey: 'cctv' })}
     </ReactRoutes>
 )
 

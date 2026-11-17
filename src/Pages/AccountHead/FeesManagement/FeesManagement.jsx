@@ -37,6 +37,8 @@ import { FEE_STRUCTURE_CSV_TEMPLATE, parseFeeStructureUpload } from './feeStruct
 import { loadAdminAcademicYears } from './feeCampusOptions'
 import { feeReminderSweepApi } from '../../../services/financeApi'
 import { isApiFinanceEnabled } from '../../../services/apiClient'
+import { canShowDeleteOption } from '../../../Common/CommonComponents/approvalGates'
+import { useAuth } from '../../../context/AuthContext'
 
 const thClass = 'px-2 py-3.5 text-[#0C1E5B] font-medium uppercase'
 const tdClass = 'px-2 py-4 text-[#667085]'
@@ -60,8 +62,10 @@ const FeeStructureTab = ({
     onDeleteStructure,
     deletingId,
     canWrite = true,
+    canDelete = true,
 }) => {
     const { feeStructures, feeCategories, students, installments, financePersistence } = useFinance()
+    const showDelete = Boolean(canWrite && canDelete)
     const [search, setSearch] = useState('')
     const [yearFilter, setYearFilter] = useState('')
     const [gradeFilter, setGradeFilter] = useState('All Grades')
@@ -289,16 +293,18 @@ const FeeStructureTab = ({
                                             >
                                                 <Pencil size={16} />
                                             </button>
-                                            <button
-                                                type='button'
-                                                disabled={deletingId === row.id}
-                                                onClick={() => onDeleteStructure?.(row)}
-                                                className='p-1.5 rounded-md hover:bg-[#FF572214] text-[#667085] hover:text-[#FF5722] cursor-pointer disabled:opacity-50'
-                                                aria-label='Delete fee structure'
-                                                title='Delete'
-                                            >
-                                                <Trash2 size={16} />
-                                            </button>
+                                            {showDelete ? (
+                                                <button
+                                                    type='button'
+                                                    disabled={deletingId === row.id}
+                                                    onClick={() => onDeleteStructure?.(row)}
+                                                    className='p-1.5 rounded-md hover:bg-[#FF572214] text-[#667085] hover:text-[#FF5722] cursor-pointer disabled:opacity-50'
+                                                    aria-label='Delete fee structure'
+                                                    title='Delete'
+                                                >
+                                                    <Trash2 size={16} />
+                                                </button>
+                                            ) : null}
                                         </div>
                                     </td>
                                 )}
@@ -330,6 +336,8 @@ const FeeStructureTab = ({
 }
 
 const FeesManagement = () => {
+    const { role } = useAuth() || {}
+    const canDeleteStructures = canShowDeleteOption(role)
     const {
         defineFeeStructure,
         addFeeCategory,
@@ -392,7 +400,7 @@ const FeesManagement = () => {
     }
 
     const handleDeleteStructure = async (row) => {
-        if (!row?.id) return
+        if (!canDeleteStructures || !row?.id) return
         const label = `${row.className || 'Class'} · ${row.feeHead || 'Fee'} · ${formatCurrency(row.amount)}`
         const confirmed = window.confirm(
             `Delete this fee structure?\n\n${label}\n\nUnpaid installments for this structure will be removed. Paid installments are kept.`,
@@ -654,6 +662,7 @@ const FeesManagement = () => {
                     onDeleteStructure={handleDeleteStructure}
                     deletingId={deletingId}
                     canWrite={canWriteFinance}
+                    canDelete={canDeleteStructures}
                 />
             )}
 

@@ -8,23 +8,44 @@ import {
     hydrateStudentGatePassesFromApi,
     statusBadgeColor,
 } from '../../FrontOffice/GatePass/gatePassData'
+import { frontOfficeApiOn } from '../../FrontOffice/frontOfficeStore'
 
 /**
  * Principal approval inbox for student gate passes raised by Front Office.
  * Does not broaden FO create rights — status decision only.
  */
 const StudentGatePassApprovals = () => {
-    const [records, setRecords] = useState(() => getStudentGatePasses())
+    const [records, setRecords] = useState(() => (frontOfficeApiOn() ? [] : getStudentGatePasses()))
+    const [loading, setLoading] = useState(() => frontOfficeApiOn())
+    const [loadError, setLoadError] = useState('')
     const [search, setSearch] = useState('')
     const [busyId, setBusyId] = useState('')
 
-    const refresh = async () => {
-        await hydrateStudentGatePassesFromApi().catch(() => null)
-        setRecords(getStudentGatePasses())
-    }
+    const loadFromApi = (isActive = () => true) =>
+        hydrateStudentGatePassesFromApi()
+            .then(() => {
+                if (!isActive()) return
+                setRecords(getStudentGatePasses())
+                setLoadError('')
+            })
+            .catch((error) => {
+                if (!isActive()) return
+                setRecords([])
+                setLoadError(error?.message || 'Could not load student gate passes.')
+            })
+            .finally(() => {
+                if (isActive()) setLoading(false)
+            })
+
+    const refresh = () => (frontOfficeApiOn() ? loadFromApi() : setRecords(getStudentGatePasses()))
 
     useEffect(() => {
-        refresh()
+        if (!frontOfficeApiOn()) return undefined
+        let active = true
+        loadFromApi(() => active)
+        return () => {
+            active = false
+        }
     }, [])
 
     const pending = useMemo(
@@ -83,7 +104,19 @@ const StudentGatePassApprovals = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {pending.length === 0 ? (
+                            {loading ? (
+                                <tr>
+                                    <td colSpan={8} className='px-2 py-8 text-center text-[#667085]'>
+                                        Loading student gate passes…
+                                    </td>
+                                </tr>
+                            ) : loadError ? (
+                                <tr>
+                                    <td colSpan={8} className='px-2 py-8 text-center text-[#B42318]'>
+                                        {loadError}
+                                    </td>
+                                </tr>
+                            ) : pending.length === 0 ? (
                                 <tr>
                                     <td colSpan={8} className='px-2 py-8 text-center text-[#667085]'>
                                         No pending student gate passes.

@@ -1,6 +1,7 @@
 import {
     canUseActivitiesApi,
     createActivityApi,
+    deleteActivityApi,
     listActivitiesApi,
     updateActivityApi,
     approveActivityApi as approveActivityOnServer,
@@ -118,6 +119,12 @@ export const approveActivityViaApi = async (id, status) => {
     apiActivities = apiActivities.map((item) => (item.id === mapped.id ? mapped : item))
     notifyCalendarUpdated()
     return mapped
+}
+
+export const deleteActivityViaApi = async (id) => {
+    await deleteActivityApi(id)
+    apiActivities = apiActivities.filter((item) => item.id !== id)
+    notifyCalendarUpdated()
 }
 
 export const getActivities = () => {

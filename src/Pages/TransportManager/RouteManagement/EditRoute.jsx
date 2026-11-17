@@ -89,7 +89,7 @@ const EditRoute = () => {
         })
         setSaving(false)
         if (result?.success === false) {
-            toast.error(result.message || 'Route saved locally — API push failed.')
+            toast.error(result.message || 'Route was not saved — the server did not accept it.')
             return
         }
         toast.success(result?.api ? 'Route updated in campus API.' : 'Route updated.')

@@ -2,15 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { ChevronLeft, ChevronDown } from "lucide-react"
 import { PORTAL_LOGO, PORTAL_LOGO_ICON, PORTAL_LOGO_ALT } from "../../constants/portalLogo"
-import { superAdminSidebarLinks, canteenManagerSidebarLinks, gateKeeperManagerSidebarLinks, gateKeeperSidebarLinks, directorSidebarLinks, principalSidebarLinks, librarianSidebarLinks, prmSidebarLinks, proSidebarLinks, studentSidebarLinks, parentSidebarLinks, teacherSidebarLinks, coordinatorSidebarLinks, itSupportManagerSidebarLinks, stationeryStoreManagerSidebarLinks, housekeepingManagerSidebarLinks, maintenanceManagerSidebarLinks, transportManagerSidebarLinks, jointDirectorSidebarLinks, jointDirectorAssistantSidebarLinks, jointDirectorAuditSidebarLinks, processAuditorSidebarLinks, qualityAuditorSidebarLinks, hrSidebarLinks, accountHeadSidebarLinks, driverSidebarLinks, fileRoomSidebarLinks, cctvRoomSidebarLinks } from './Components/sidebarLinks'
-import { getFilteredAdminSidebarLinks } from '../../Pages/SuperAdmin/UserCreation/adminUsersData'
-import {
-    getFilteredCoordinatorSidebarLinks,
-    getFilteredTeacherSidebarLinks,
-} from '../RBAC/rolePermissionsData'
 import { useAuth } from '../../context/AuthContext'
-import { filterAccountHeadSidebarForRole } from '../../Pages/AccountHead/financeDomain/financeRoleAccess'
-import { isPathUnder } from '../../utils/pathPrefix'
+import { resolveSidebarLinks } from './resolveSidebarLinks'
 
 const CommonSidebar = ({ sidebarHidden, toggleSidebar }) => {
     const { role: authRole } = useAuth()
@@ -27,40 +20,7 @@ const CommonSidebar = ({ sidebarHidden, toggleSidebar }) => {
 
     const location = useLocation();
 
-    const sidebarLinks = useMemo(() => {
-        if (location.pathname.startsWith('/super-admin')) return superAdminSidebarLinks
-        if (location.pathname.startsWith('/parent')) return parentSidebarLinks
-        if (location.pathname.startsWith('/student')) return studentSidebarLinks
-        if (location.pathname.startsWith('/coordinator')) return getFilteredCoordinatorSidebarLinks(coordinatorSidebarLinks)
-        if (location.pathname.startsWith('/teacher')) return getFilteredTeacherSidebarLinks(teacherSidebarLinks)
-        if (location.pathname.startsWith('/librarian')) return librarianSidebarLinks
-        if (location.pathname.startsWith('/canteen-manager')) return canteenManagerSidebarLinks
-        if (location.pathname.startsWith('/it-support-manager')) return itSupportManagerSidebarLinks
-        if (location.pathname.startsWith('/stationery-store-manager')) return stationeryStoreManagerSidebarLinks
-        if (location.pathname.startsWith('/housekeeping-manager')) return housekeepingManagerSidebarLinks
-        if (location.pathname.startsWith('/maintenance-manager')) return maintenanceManagerSidebarLinks
-        if (location.pathname.startsWith('/transport-manager')) return transportManagerSidebarLinks
-        if (location.pathname.startsWith('/process-auditor')) return processAuditorSidebarLinks
-        if (location.pathname.startsWith('/quality-auditor')) return qualityAuditorSidebarLinks
-        if (location.pathname.startsWith('/hr')) return hrSidebarLinks
-        if (location.pathname.startsWith('/file-room')) return fileRoomSidebarLinks
-        if (location.pathname.startsWith('/cctv-room')) return cctvRoomSidebarLinks
-        if (location.pathname.startsWith('/account-head')) {
-            return filterAccountHeadSidebarForRole(accountHeadSidebarLinks, authRole)
-        }
-        if (location.pathname.startsWith('/driver')) return driverSidebarLinks
-        if (location.pathname.startsWith('/joint-director-audit')) return jointDirectorAuditSidebarLinks
-        if (location.pathname.startsWith('/joint-director-assistant')) return jointDirectorAssistantSidebarLinks
-        if (location.pathname.startsWith('/joint-director')) return jointDirectorSidebarLinks
-        if (location.pathname.startsWith('/gatekeeper-manager')) return gateKeeperManagerSidebarLinks
-        if (location.pathname.startsWith('/gate-keeper')) return gateKeeperSidebarLinks
-        if (location.pathname.startsWith('/director')) return directorSidebarLinks
-        if (location.pathname.startsWith('/principal')) return principalSidebarLinks
-        if (location.pathname.startsWith('/front-office')) return prmSidebarLinks
-        // Segment match — must not treat `/process-auditor` as PRO.
-        if (isPathUnder(location.pathname, '/pro')) return proSidebarLinks
-        return getFilteredAdminSidebarLinks()
-    }, [location.pathname, authRole]);
+    const sidebarLinks = useMemo(() => resolveSidebarLinks(location.pathname, authRole), [location.pathname, authRole]);
 
     const toggleSubMenu = (id) => {
         setOpenMenus(prev => ({

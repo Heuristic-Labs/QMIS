@@ -3,6 +3,11 @@ import {
     createAcademicsCollectionStore,
     nextPrefixedId,
 } from '../../../../services/academicsCollectionStore'
+import {
+    canUseAcademicFileUploads,
+    primaryAttachmentMeta,
+    uploadAcademicAttachments,
+} from '../../../../services/academicAttachments'
 
 export { CLASSES, SECTIONS, SUBJECTS }
 
@@ -22,6 +27,7 @@ const normalizeRecord = (raw) => {
         section: String(raw?.section || '').trim(),
         fileName: String(raw?.fileName || '—').trim() || '—',
         fileType: String(raw?.fileType || 'pdf').trim() || 'pdf',
+        fileId: raw?.fileId || null,
         createdBy: String(raw?.createdBy || '').trim(),
         createdAt: String(raw?.createdAt || '').trim(),
     }
@@ -53,14 +59,30 @@ export const addStudyMaterial = async (values, meta = {}) => {
     await store.ensureHydrated()
     const existing = getStudyMaterials()
     const materialId = nextPrefixedId(existing, 'SM', 1001)
+    const pendingFiles = Array.isArray(values?.pendingFiles) ? values.pendingFiles : []
+    const { pendingFiles: _ignored, ...rest } = values || {}
     const record = normalizeRecord({
-        ...values,
+        ...rest,
         id: materialId,
         materialId,
         createdBy: meta.createdBy || '',
         createdAt: new Date().toISOString(),
     })
     await saveStudyMaterials([record, ...existing])
+    if (canUseAcademicFileUploads() && pendingFiles.length) {
+        const { assets, failures } = await uploadAcademicAttachments('study-materials', record.id, pendingFiles)
+        if (failures.length) {
+            const detail = failures.map((row) => `${row.fileName}: ${row.message}`).join('; ')
+            throw new Error(`Study material was saved, but the attachment did not upload. ${detail}`)
+        }
+        const metaFields = primaryAttachmentMeta(assets)
+        if (metaFields.fileId) {
+            const updated = normalizeRecord({ ...record, ...metaFields })
+            const current = getStudyMaterials().filter((row) => row.id !== record.id)
+            await saveStudyMaterials([updated, ...current])
+            return updated
+        }
+    }
     return record
 }
 

@@ -7,8 +7,12 @@ const AddSampleQuestion = () => {
     const navigate = useNavigate()
 
     const handleSave = async (values) => {
-        await addSampleQuestion(values)
-        navigate(ROUTE_BASE)
+        try {
+            await addSampleQuestion(values)
+            navigate(ROUTE_BASE)
+        } catch (error) {
+            window.alert(error?.message || 'Could not save sample question.')
+        }
     }
 
     return (

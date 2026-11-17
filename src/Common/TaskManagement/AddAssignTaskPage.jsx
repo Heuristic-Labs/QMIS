@@ -5,7 +5,8 @@ import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar } from 'lucide-react'
 import AttachmentsUpload from './Components/AttachmentsUpload'
 import UserMultiSelect from './Components/UserMultiSelect'
-import { assignTasksViaApi, addTask, isTasksApiMode, toIsoDay } from './taskManagementData'
+import FileUploadField from '../CommonComponents/FileUploadField'
+import { assignTasksViaApi, addTask, isTasksApiMode, toIsoDay, uploadTaskAttachmentsViaApi } from './taskManagementData'
 import { useAssignableUsers } from './useAssignableUsers'
 import {
     canAssignTasks,
@@ -48,7 +49,10 @@ const AddAssignTaskPage = () => {
     const [submitting, setSubmitting] = useState(false)
     // API mode only: set after a submit in which some users could not be assigned.
     const [outcome, setOutcome] = useState(null)
+    // API mode: files chosen before the tasks exist; uploaded to each task once it is created.
+    const [pendingFiles, setPendingFiles] = useState([])
     const clientRefs = useRef({})
+    const attachmentsDone = useRef({})
     const submittingRef = useRef(false)
 
     const { users, loading: usersLoading, error: usersError } = useAssignableUsers(assigneeRole)
@@ -131,16 +135,37 @@ const AddAssignTaskPage = () => {
             assignees,
             clientRefs: clientRefs.current,
         })
+        const created = [...(outcome?.created ?? []), ...result.created]
+        const attachmentFailures = pendingFiles.length
+            ? await uploadTaskAttachmentsViaApi(created, pendingFiles, attachmentsDone.current)
+            : []
         submittingRef.current = false
         setSubmitting(false)
 
-        const created = [...(outcome?.created ?? []), ...result.created]
-        if (!result.failed.length) {
+        if (!result.failed.length && !attachmentFailures.length) {
             navigate(paths.assignTasks)
             return
         }
-        setOutcome({ created, failed: result.failed })
+        setOutcome({ created, failed: result.failed, attachmentFailures })
     }
+
+    /** Only attachments failed: upload the missing files again (tasks are not re-created). */
+    const retryAttachments = async () => {
+        if (submittingRef.current) return
+        submittingRef.current = true
+        setSubmitting(true)
+        const attachmentFailures = await uploadTaskAttachmentsViaApi(outcome.created, pendingFiles, attachmentsDone.current)
+        submittingRef.current = false
+        setSubmitting(false)
+        if (!outcome.failed.length && !attachmentFailures.length) {
+            navigate(paths.assignTasks)
+            return
+        }
+        setOutcome({ ...outcome, attachmentFailures })
+    }
+
+    const retryOutcome = () =>
+        outcome.failed.length ? submitApi(outcome.failed.map((item) => item.userId)) : retryAttachments()
 
     const handleSubmit = () => (apiMode ? submitApi() : (validate() && submitLocal()))
 
@@ -253,9 +278,14 @@ const AddAssignTaskPage = () => {
                         <div className='lg:col-span-3 flex flex-col gap-y-2'>
                             <label className='text-base font-medium text-[#1E1E1E]'>Upload Document:</label>
                             {apiMode ? (
-                                <p className='text-sm text-[#808080] border border-dashed border-[#D9D9D9] rounded-md px-3 py-3 bg-[#F9FAFB]'>
-                                    Document attachments are not available for tasks yet.
-                                </p>
+                                <FileUploadField
+                                    label=''
+                                    deferred
+                                    pendingFiles={pendingFiles}
+                                    onPendingChange={setPendingFiles}
+                                    disabled={locked}
+                                    hint='PDF, PNG, JPG, Word or Excel · up to 10 MB each · attached to every task created'
+                                />
                             ) : (
                                 <AttachmentsUpload />
                             )}
@@ -268,6 +298,7 @@ const AddAssignTaskPage = () => {
                 <div role='alert' className='mt-6 bg-white rounded-2xl shadow-md p-4 border border-[#FDA29B]'>
                     <h3 className='text-base font-semibold text-[#B42318]'>
                         {outcome.created.length} task(s) created, {outcome.failed.length} could not be assigned
+                        {outcome.attachmentFailures?.length ? `, ${outcome.attachmentFailures.length} attachment upload(s) failed` : ''}
                     </h3>
                     {outcome.created.length > 0 && (
                         <p className='text-sm text-[#067647] mt-2'>
@@ -280,9 +311,14 @@ const AddAssignTaskPage = () => {
                                 <span className='font-medium'>{item.name}:</span> {item.message}
                             </li>
                         ))}
+                        {(outcome.attachmentFailures ?? []).map((item) => (
+                            <li key={`${item.id}-${item.fileName}`}>
+                                <span className='font-medium'>{item.fileName}</span> was not attached to {item.taskId} ({item.name}): {item.message}
+                            </li>
+                        ))}
                     </ul>
                     <p className='text-xs text-[#667085] mt-3'>
-                        Retrying only sends the failed people, and never creates a duplicate for anyone already assigned.
+                        Retrying only sends the failed people and attachments, and never creates a duplicate task or file.
                     </p>
                 </div>
             )}
@@ -298,11 +334,13 @@ const AddAssignTaskPage = () => {
                 {outcome ? (
                     <button
                         type='button'
-                        onClick={() => submitApi(outcome.failed.map((item) => item.userId))}
+                        onClick={retryOutcome}
                         disabled={submitting}
                         className='bg-[#515DEF] text-white text-sm text-center px-12 py-2 rounded-md border border-[#515DEF] hover:opacity-90 transition-all duration-200 cursor-pointer md:w-auto w-full disabled:opacity-50 disabled:cursor-not-allowed'
                     >
-                        {submitting ? 'Retrying…' : `Retry failed (${outcome.failed.length})`}
+                        {submitting
+                            ? 'Retrying…'
+                            : `Retry failed (${outcome.failed.length + (outcome.attachmentFailures?.length ?? 0)})`}
                     </button>
                 ) : (
                     <button

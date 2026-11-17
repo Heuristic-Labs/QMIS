@@ -3,19 +3,18 @@ import { useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import RequestInfo from './Components/RequestInfo'
 import RequestModal from './Components/RequestModal'
-import {
-    AUTO_FILLED,
-    getRequests,
-    hydrateRequestsFromApi,
-    saveRequests,
-} from './requestsData'
+import { AUTO_FILLED, createStoreRequest } from './requestsData'
 
 const read = (id) => String(document.getElementById(id)?.value ?? '').trim()
+
+const newSubmissionKey = () =>
+    (globalThis.crypto?.randomUUID?.() || `sub-${Date.now()}-${Math.random().toString(36).slice(2)}`)
 
 const AddRequest = () => {
     const navigate = useNavigate()
     const [requestModal, setRequestModal] = useState(false)
     const [saving, setSaving] = useState(false)
+    const [submissionKey] = useState(newSubmissionKey)
 
     const save = async () => {
         const title = read('request-title') || read('title')
@@ -27,11 +26,7 @@ const AddRequest = () => {
         }
         setSaving(true)
         try {
-            await hydrateRequestsFromApi()
-            const existing = getRequests()
-            const requestId = `REQ-SS-${Date.now()}`
-            const record = {
-                requestId,
+            const draft = {
                 requestType,
                 title,
                 amount: estimatedAmount,
@@ -39,7 +34,6 @@ const AddRequest = () => {
                 vendorContact: read('vendor-contact') || '—',
                 submittedDate: new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
                 currentStage: 'JD Operations',
-                status: 'Pending',
                 priority: read('priority') || 'Medium',
                 description: read('description') || title,
                 budgetCategory: read('budget-category') || 'Consumables',
@@ -55,9 +49,9 @@ const AddRequest = () => {
                 }],
                 attachments: [],
             }
-            const saved = await saveRequests([record, ...existing])
-            if (!saved) {
-                toast.error('Request could not be saved.')
+            const result = await createStoreRequest(draft, submissionKey)
+            if (!result.success) {
+                toast.error(result.message || 'Request could not be saved.')
                 return
             }
             setRequestModal(true)

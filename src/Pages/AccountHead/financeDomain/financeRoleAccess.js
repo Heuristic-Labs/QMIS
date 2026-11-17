@@ -36,6 +36,7 @@ export const FINANCE_HEAD_ONLY_PATH_PREFIXES = [
     '/account-head/fee-projection',
     '/account-head/book-fee',
     '/account-head/admission-referrals',
+    '/account-head/admission-fee-waivers',
 ]
 
 export function canLoadFinanceLedger(role) {

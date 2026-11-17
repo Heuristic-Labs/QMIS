@@ -1,4 +1,5 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
 import { Navigate, Route, Routes as ReactRoutes, useParams } from 'react-router-dom'
 import Dashboard from '../Pages/GateKeeperManager/Dashboard/Dashboard'
 import AssignDutyList from '../Pages/GateKeeperManager/AssignDuty/AssignDutyList'
@@ -63,6 +64,7 @@ const GateKeeperManagerRoutes = () => {
             <Route path="/gatekeeper-manager/escalation-management/add-escalation" element={<AddEscalation />} />
             <Route path="/gatekeeper-manager/escalation-management/view/:id" element={<ViewEscalation />} />
             <Route path="*" element={<Navigate to="/gatekeeper-manager/dashboard" replace />} />
+            <Route path="/gatekeeper-manager/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

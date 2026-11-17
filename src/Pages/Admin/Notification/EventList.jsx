@@ -178,7 +178,8 @@ const EventList = () => {
                 exportModal={exportModal}
                 setExportModal={setExportModal}
                 filename='event-list'
-                rows={EXPORT_ROWS}
+                rows={[]}
+                unavailableReason='This page shows sample data, not live school records, so it cannot be exported.'
                 exportDescription={<>You are exporting {EXPORT_ROWS.length} record(s).</>}
             />
 

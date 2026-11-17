@@ -8,14 +8,9 @@ import {
     buildAuditorDashboardPanels,
     emptyAuditorDashboardPanels,
 } from '../../../Common/auditDomain/auditorDashboardPanels'
-import { loadCampusJson, usesCampusApiForKey } from '../../../services/campusJsonStore'
 
-const COMPLIANCE_KEY = 'process-auditor-compliance-reports'
-
-const readCompliance = () => {
-    if (usesCampusApiForKey(COMPLIANCE_KEY)) return loadCampusJson(COMPLIANCE_KEY, [])
-    return getComplianceData()
-}
+// Computed from executed audits + observations (Compliance Reports), never a stored summary.
+const readCompliance = () => getComplianceData()
 
 export const buildLiveKpiCards = () =>
     buildAuditorKpiCards({

@@ -48,6 +48,15 @@ STATE_COLLECTIONS = (
 _SNAPSHOT = "snapshot"
 _SNAPSHOT_ID = "current"
 
+# Server-only record of every receipt issued by fee collection or a verified online payment.
+# The snapshot copy is what the Finance screens show; this ledger is what the enrolment fee gate trusts.
+RECEIPT_LEDGER_COLLECTION = "fee-receipt-ledger"
+# A client snapshot save may only change reprint bookkeeping on an existing receipt.
+_CLIENT_RECEIPT_FIELDS = ("reprintCount", "lastReprintedAt", "lastReprintedBy", "reprintReason")
+RECEIPT_SERVER_ONLY_MESSAGE = (
+    "Receipts are issued only by fee collection or a verified online payment, not by saving Finance data."
+)
+
 
 def _utcnow() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -387,27 +396,64 @@ def get_state(db: Session, actor: User) -> dict:
     }
 
 
-def save_state(db: Session, actor: User, payload: dict) -> dict:
+def _snapshot_row(db: Session, campus_id) -> FinanceRecord | None:
+    return db.scalar(
+        select(FinanceRecord).where(
+            FinanceRecord.campus_id == campus_id,
+            FinanceRecord.collection == _SNAPSHOT,
+            FinanceRecord.public_id == _SNAPSHOT_ID,
+        )
+    )
+
+
+def _merge_client_receipts(stored, incoming) -> list:
+    """Keep every stored receipt; a client may only update reprint fields and never add receipts."""
+    stored = [row for row in (stored or []) if row is not None] if isinstance(stored, list) else []
+    if incoming is None:
+        incoming = []
+    if not isinstance(incoming, list):
+        fail(400, "validation_error", "receipts must be a list.")
+    stored_ids = {str(row.get("id")) for row in stored if isinstance(row, dict) and row.get("id")}
+    patches: dict[str, dict] = {}
+    for index, row in enumerate(incoming):
+        if not isinstance(row, dict):
+            fail(400, "validation_error", f"receipts[{index}] must be an object.")
+        receipt_id = str(row.get("id") or "").strip()
+        if not receipt_id or receipt_id not in stored_ids:
+            fail(403, "receipt_server_only", RECEIPT_SERVER_ONLY_MESSAGE)
+        patches[receipt_id] = row
+    merged = []
+    for row in stored:
+        patch = patches.get(str(row.get("id"))) if isinstance(row, dict) else None
+        if patch:
+            row = {**row, **{key: patch[key] for key in _CLIENT_RECEIPT_FIELDS if key in patch}}
+        merged.append(row)
+    return merged
+
+
+def save_state(db: Session, actor: User, payload: dict, *, server_authored: bool = False) -> dict:
+    """Save the campus Finance snapshot.
+
+    ``server_authored`` is set only by the Finance action services; a client save (PUT /state or a
+    collection replace) cannot add, change or remove receipts.
+    """
     data = payload.get("data")
     if not isinstance(data, dict):
         fail(400, "validation_error", "Finance state data object is required.")
 
+    row = _snapshot_row(db, actor.campus_id)
     cleaned = _empty_state()
     for key in STATE_COLLECTIONS:
         if key in data:
             cleaned[key] = data[key]
+    if not server_authored:
+        stored_receipts = (row.body or {}).get("receipts") if row is not None else []
+        cleaned["receipts"] = _merge_client_receipts(stored_receipts, data.get("receipts"))
     cleaned["meta"] = {**(cleaned.get("meta") or {}), **(data.get("meta") or {}), "seeded": True}
     _validate_finance_config(cleaned)
     cleaned = _attach_financial_year_meta(db, actor, cleaned)
     cleaned["_savedAt"] = _utcnow()
 
-    row = db.scalar(
-        select(FinanceRecord).where(
-            FinanceRecord.campus_id == actor.campus_id,
-            FinanceRecord.collection == _SNAPSHOT,
-            FinanceRecord.public_id == _SNAPSHOT_ID,
-        )
-    )
     if row is None:
         row = FinanceRecord(
             campus_id=actor.campus_id,
@@ -458,6 +504,9 @@ def replace_collection(db: Session, actor: User, collection: str, items: list) -
 
 
 def reset_state(db: Session, actor: User) -> dict:
+    row = _snapshot_row(db, actor.campus_id)
+    if row is not None and (row.body or {}).get("receipts"):
+        fail(409, "receipts_present", "Finance data that holds issued receipts cannot be reset.")
     db.execute(
         delete(FinanceRecord).where(
             FinanceRecord.campus_id == actor.campus_id,

@@ -91,7 +91,7 @@ const ComplianceTab = () => {
         const persist = await flushFinanceToApi({ transportCompliance: next })
         setSaving(false)
         if (persist?.success === false) {
-            toast.error(persist.message || 'Saved locally — API push failed.')
+            toast.error(persist.message || 'Compliance record was not saved — the finance server did not accept it.')
         } else {
             toast.success(persist?.api ? 'Compliance doc saved to finance API.' : 'Compliance document added.')
         }

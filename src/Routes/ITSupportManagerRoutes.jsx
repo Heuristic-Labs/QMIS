@@ -1,4 +1,6 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/ITSupportManager/Dashboard/Dashboard'
 import AssetManagement from '../Pages/ITSupportManager/AssetManagement/AssetManagement'
@@ -49,6 +51,8 @@ const ITSupportManagerRoutes = () => {
                 )}
             />
             <Route path="*" element={<Navigate to="/it-support-manager/dashboard" replace />} />
+            {staffCommonRoutes('/it-support-manager', 'itSupportManager', 'IT Support Manager', { leaveKey: 'itsupportmanager' })}
+            <Route path="/it-support-manager/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

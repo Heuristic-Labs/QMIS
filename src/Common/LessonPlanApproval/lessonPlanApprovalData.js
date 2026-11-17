@@ -7,8 +7,11 @@ import {
     decideLessonPlanApi,
     listLessonPlansApi,
     mapLessonPlanFromApi,
+    patchLessonPlanApi,
     submitLessonPlanApi,
 } from '../../services/lessonPlansApi'
+import { LESSON_PLAN_ATTACHMENT_RESOURCE } from '../../services/academicAttachments'
+import { uploadFileWithProgress } from '../../services/filesApi'
 
 const STORAGE_KEY = 'school-erp-lesson-plan-approvals'
 let apiCache = null
@@ -189,6 +192,8 @@ const replaceInCache = (mapped) => {
 
 export const addLessonPlan = async (payload) => {
     if (canUseLessonPlansApi()) {
+        const pendingFiles = Array.isArray(payload?.pendingFiles) ? payload.pendingFiles : []
+        const { pendingFiles: _ignored, ...contentPayload } = payload || {}
         const monthValue = toLessonPlanMonth(payload.month, payload.academicYear)
         const created = await createLessonPlanApi({
             className: String(payload.className || '').replace(/^Grade\s+/i, ''),
@@ -197,13 +202,22 @@ export const addLessonPlan = async (payload) => {
             month: monthValue,
             title: payload.chapterName || payload.title || null,
             content: {
-                ...payload,
+                ...contentPayload,
                 planningRows: payload.planningRows || [],
+                attachment: pendingFiles[0]?.name || payload.attachment || '',
             },
             fileId: payload.fileId || null,
         })
+        let plan = created
+        if (pendingFiles.length) {
+            const asset = await uploadFileWithProgress(pendingFiles[0], {
+                resourceType: LESSON_PLAN_ATTACHMENT_RESOURCE,
+                resourceId: created.id,
+            })
+            plan = await patchLessonPlanApi(created.id, { fileId: asset.id })
+        }
         // "Submit for Approval": a created plan is only a draft until it enters the approval chain.
-        const submitted = await submitLessonPlanApi(created.id)
+        const submitted = await submitLessonPlanApi(plan.id)
         const mapped = mapLessonPlanFromApi(submitted)
         apiCache = [mapped, ...(apiCache || [])]
         return mapped

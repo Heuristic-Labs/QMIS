@@ -98,6 +98,13 @@ const ViewRequest = () => {
                             <Field label='Status' value={request.status} />
                             <Field label='Current Stage' value={request.currentStage} />
                             <Field label='Approval Status' value={request.approvalStatus} />
+                            {request.decidedAt && (
+                                <>
+                                    <Field label='Decided By' value={request.decidedByName || request.decidedBy} />
+                                    <Field label='Decided At' value={new Date(request.decidedAt).toLocaleString('en-GB')} />
+                                    <Field label='JD Remark' value={request.decisionRemark || '—'} />
+                                </>
+                            )}
                         </div>
                     </Section>
 

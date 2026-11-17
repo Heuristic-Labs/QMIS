@@ -209,13 +209,27 @@ def test_grn_idempotent_inventory_update(client):
             {
                 "id": "REQ-ST-PO-GRN",
                 "title": "Test Ballpoint Pen",
-                "status": "PO_APPROVED",
-                "poNumber": "PO-1",
+                "status": "QUOTATION_PENDING",
                 "minorPurchase": True,
             }
         ],
         headers=store,
     )
+    # A purchase reaches PO_APPROVED only through the Store -> JD -> Finance -> Store -> Finance chain.
+    for headers, action in (
+        (store, "advance"),
+        (_jd(client), "approve"),
+        (_finance(client), "approve_budget"),
+        (store, "advance"),
+        (_finance(client), "mark_po_approved"),
+    ):
+        step = client.post(
+            "/api/v1/ops/stationery/procurement/REQ-ST-PO-GRN/decide",
+            json={"action": action},
+            headers=headers,
+        )
+        assert step.status_code == 200, step.text
+    assert step.json()["status"] == "PO_APPROVED"
     body = {"grnId": "GRN-1", "itemName": "Test Ballpoint Pen", "quantity": 6}
     first = client.post(
         "/api/v1/ops/stationery/procurement/REQ-ST-PO-GRN/receive-goods",

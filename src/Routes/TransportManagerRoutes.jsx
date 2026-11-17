@@ -1,5 +1,9 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
+import AnnouncementListView from '../Common/Announcement/AnnouncementListView'
+import ViewAnnouncementPage from '../Common/Announcement/ViewAnnouncementPage'
 import Dashboard from '../Pages/TransportManager/Dashboard/Dashboard'
 import DriverManagement from '../Pages/TransportManager/DriverManagement/DriverManagement'
 import ViewDriver from '../Pages/TransportManager/DriverManagement/ViewDriver'
@@ -90,6 +94,9 @@ const TransportManagerRoutes = () => {
             <Route path="/transport-manager/transport-expenses/add/:type" element={<AddTransportExpense />} />
             <Route path="/transport-manager/transport-expenses/edit/:type/:id" element={<AddTransportExpense />} />
             <Route path="/transport-manager/transport-expenses/view/:type/:id" element={<ViewTransportExpense />} />
+            <Route path="/transport-manager/broadcast" element={<AnnouncementListView roleKey='transportmanager' />} />
+            <Route path="/transport-manager/broadcast/view-broadcast/:id" element={<ViewAnnouncementPage roleKey='transportmanager' />} />
+            <Route path="/transport-manager/broadcast/add-broadcast" element={<Navigate to="/transport-manager/broadcast" replace />} />
             <Route path="/transport-manager/leave-request" element={<LeaveRequest />} />
             <Route path="/transport-manager/leave-request/view/:id" element={<ViewLeaveRequest />} />
             <Route path="/transport-manager/building-maintenance" element={<BuildingMaintenance />} />
@@ -104,6 +111,8 @@ const TransportManagerRoutes = () => {
                 )}
             />
             <Route path="*" element={<Navigate to="/transport-manager/dashboard" replace />} />
+            {staffCommonRoutes('/transport-manager', 'transportManager', 'Transport Manager', { leaveKey: 'transportmanager' })}
+            <Route path="/transport-manager/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

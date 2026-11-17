@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
-import { Calendar, ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { Calendar, Download } from 'lucide-react'
 import ExportModal from '../../../../Common/CommonComponents/ExportModal'
+import ListPagination from '../../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../../Common/useListPagination'
 import {
     EMPLOYEE_ATTENDANCE,
     filterEmployeeAttendance,
@@ -36,6 +38,9 @@ const EmployeesList = () => {
         return filterEmployeeAttendance(onDate, filters)
     }, [apiMode, apiRecords, selectedIso, filters])
     const totalOnServer = apiRecords?.length ?? 0
+    const pagination = useListPagination(filteredRecords, {
+        resetKey: [filters.search, filters.role, filters.status, selectedIso].join('|'),
+    })
 
     const clearFilters = () => {
         setFilters(emptyFilters)
@@ -175,7 +180,12 @@ const EmployeesList = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {filteredRecords.map((record) => (
+                            {filteredRecords.length === 0 ? (
+                                <tr>
+                                    <td colSpan={6} className='px-2 py-8 text-center text-[#667085]'>No records match the filters.</td>
+                                </tr>
+                            ) : null}
+                            {pagination.rows.map((record) => (
                                 <tr key={record.id} className='border-b text-[#667085] border-[#f2f4f7] hover:bg-[#f2f4f7]'>
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E] rounded-s-lg'>{record.employeeId}</td>
                                     <td className='px-2 py-4'>{record.employeeName}</td>
@@ -197,24 +207,7 @@ const EmployeesList = () => {
                 )}
             </div>
 
-            <div className='flex justify-between items-center px-4 mt-4'>
-                <p className='text-sm font-medium text-[#515DEF]'>
-                    {apiMode && query.status !== 'ready'
-                        ? ''
-                        : `Showing 1 to ${filteredRecords.length} of ${filteredRecords.length} entries`}
-                </p>
-                <div className='flex gap-x-2'>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronLeft size={16} />
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                        1
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronRight size={16} />
-                    </button>
-                </div>
-            </div>
+            {apiMode && query.status !== 'ready' ? null : <ListPagination pagination={pagination} showPageSize />}
 
             <ExportModal
                 exportModal={exportModal}

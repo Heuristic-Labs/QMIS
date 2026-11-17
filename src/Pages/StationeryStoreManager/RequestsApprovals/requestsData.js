@@ -1,5 +1,5 @@
 import { ensureCampusSeed, saveCampusJson, hydrateCampusKey, usesCampusApiForKey } from '../../../services/campusJsonStore'
-import { canUseOpsApi, stationeryDecideRequestApi } from '../../../services/opsApi'
+import { canUseOpsApi, createStationeryRequestApi, stationeryDecideRequestApi } from '../../../services/opsApi'
 const DEFAULT_REQUESTS = [
     {
         requestId: 'REQ-SS-2026-008',
@@ -177,6 +177,32 @@ export function saveRequests(rows) {
 export function hydrateRequestsFromApi() {
     if (!usesCampusApiForKey('schoolerp-stationery-requests-v1')) return Promise.resolve(false)
     return hydrateCampusKey('schoolerp-stationery-requests-v1', DEFAULT_REQUESTS)
+}
+
+/**
+ * Create a Store request. In API mode the server assigns the request number;
+ * offline demo mode keeps a browser copy with a local id.
+ */
+export async function createStoreRequest(draft, clientRequestId) {
+    const firstLine = Array.isArray(draft.lineItems) ? draft.lineItems[0] || {} : {}
+    if (canUseOpsApi()) {
+        try {
+            const record = await createStationeryRequestApi({
+                ...draft,
+                item: firstLine.item || draft.title,
+                quantity: Number(firstLine.quantity) || 1,
+                clientRequestId,
+            })
+            await hydrateRequestsFromApi()
+            return { success: true, api: true, record }
+        } catch (err) {
+            return { success: false, message: err?.message || 'Request could not be saved.' }
+        }
+    }
+    const requestId = `REQ-SS-${Date.now()}`
+    const record = { ...draft, requestId, status: 'Pending' }
+    const saved = await saveRequests([record, ...getRequests()])
+    return saved === false ? { success: false, message: 'Request could not be saved.' } : { success: true, record }
 }
 
 export async function decideStationeryRequest(requestId, decision, comment = '') {

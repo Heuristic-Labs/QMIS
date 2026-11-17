@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from datetime import datetime, timezone
@@ -21,6 +22,7 @@ from app.models import (
     Subject,
     User,
 )
+from app.services.audit import write_audit
 from app.services.errors import fail
 from app.services.placement import parse_grade
 from app.services.students import (
@@ -96,6 +98,44 @@ _ALLOCATION_SCOPED_COLLECTIONS = {
 }
 # Scoped writers must not wipe out-of-scope rows via whole-list PUT.
 _SCOPED_REPLACE_COLLECTIONS = _ALLOCATION_SCOPED_COLLECTIONS | {"class-timetable-change-requests"}
+# Removing a class timetable (DELETE or dropping it from a PUT) is leadership-only; coordinators edit.
+_TIMETABLE_DELETERS = _FULL_WRITERS
+_SINGLE_DELETE_COLLECTIONS = {"class-timetables", "extra-classes"}
+_CHANGE_REQUEST_OWNER_KEYS = (
+    "requestedByEmail",
+    "teacherEmail",
+    "email",
+    "createdByEmail",
+    "ownerEmail",
+    "requestedBy",
+    "createdBy",
+    "ownerTeacherId",
+    "teacherId",
+    "userId",
+)
+_EXTRA_CLASS_EDITABLE_FIELDS = (
+    "subject",
+    "className",
+    "section",
+    "topic",
+    "date",
+    "startTime",
+    "endTime",
+    "venue",
+    "reason",
+)
+_EXTRA_CLASS_REQUIRED_FIELDS = (
+    "subject",
+    "className",
+    "section",
+    "topic",
+    "date",
+    "startTime",
+    "endTime",
+    "venue",
+)
+_EXTRA_CLASS_MAX_LENGTHS = {"topic": 200, "venue": 120, "reason": 1000, "subject": 120}
+_ACTIVE_ALLOCATION_STATUSES = {"", "active", "allocated"}
 
 
 def _code(db: Session, actor: User) -> str:
@@ -254,20 +294,43 @@ def _item_in_coordinator_band(item: dict, band: tuple[int, int]) -> bool:
 def _change_request_owned(item: dict, actor: User) -> bool:
     email = str(actor.email or "").strip().lower()
     actor_id = str(actor.id)
-    for key in (
-        "requestedByEmail",
-        "teacherEmail",
-        "email",
-        "createdByEmail",
-        "ownerEmail",
-        "requestedBy",
-        "createdBy",
-        "ownerTeacherId",
-        "teacherId",
-        "userId",
-    ):
+    for key in _CHANGE_REQUEST_OWNER_KEYS:
         value = str(item.get(key) or "").strip().lower()
         if value and value in {email, actor_id.lower()}:
+            return True
+    return False
+
+
+def _change_request_unowned(item: dict) -> bool:
+    return not any(str(item.get(key) or "").strip() for key in _CHANGE_REQUEST_OWNER_KEYS)
+
+
+def _teacher_scope_pairs(db: Session, actor: User) -> set[tuple[str, str]]:
+    return {
+        (class_key(entry.get("className")), section_key(entry.get("section")))
+        for entry in _teacher_roster_scope(db, actor)
+    }
+
+
+def _staff_identity_keys(db: Session, actor: User) -> set[str]:
+    """Lower-cased ids a timetable may use to name this staff member as its owner."""
+    email = str(actor.email or "").strip().lower()
+    keys = {str(actor.id).lower(), email}
+    clauses = [HrEmployee.user_id == actor.id]
+    if email:
+        clauses.append(func.lower(HrEmployee.email) == email)
+    hr = db.scalar(select(HrEmployee).where(HrEmployee.campus_id == actor.campus_id, or_(*clauses)))
+    if hr is not None:
+        keys.add(str(hr.id).lower())
+        keys.add(str(hr.employee_code or "").strip().lower())
+    keys.discard("")
+    return keys
+
+
+def _timetable_owned_by(item: dict, identity_keys: set[str]) -> bool:
+    for key in ("ownerTeacherId", "ownerTeacherEmail"):
+        value = str(item.get(key) or "").strip().lower()
+        if value and value in identity_keys:
             return True
     return False
 
@@ -278,11 +341,13 @@ def _staff_scoped_items(db: Session, actor: User, role: str, collection: str, it
         return items
     if collection == "class-timetable-change-requests":
         if role == "teacher":
-            owned = [item for item in items if _change_request_owned(item, actor)]
-            # Legacy rows without requester metadata stay visible to the teacher who can write the collection.
-            if owned:
-                return owned
-            return items
+            # Own requests, plus legacy rows without requester metadata for the teacher's own classes.
+            scope_pairs = _teacher_scope_pairs(db, actor)
+            return [
+                item for item in items
+                if _change_request_owned(item, actor)
+                or (_change_request_unowned(item) and _item_in_teacher_scope(item, scope_pairs))
+            ]
         if role == "coordinator":
             band = _coordinator_band(db, actor)
             if band is None:
@@ -295,10 +360,14 @@ def _staff_scoped_items(db: Session, actor: User, role: str, collection: str, it
     if collection not in _ALLOCATION_SCOPED_COLLECTIONS:
         return items
     if role == "teacher":
-        scope_pairs = {
-            (class_key(entry.get("className")), section_key(entry.get("section")))
-            for entry in _teacher_roster_scope(db, actor)
-        }
+        scope_pairs = _teacher_scope_pairs(db, actor)
+        if collection == "class-timetables":
+            # A teacher also sees the timetables that name them as owner (individual timetable).
+            identity = _staff_identity_keys(db, actor)
+            return [
+                item for item in items
+                if _item_in_teacher_scope(item, scope_pairs) or _timetable_owned_by(item, identity)
+            ]
         return [item for item in items if _item_in_teacher_scope(item, scope_pairs)]
     if role == "coordinator":
         band = _coordinator_band(db, actor)
@@ -778,20 +847,9 @@ def _actor_may_mutate_item(db: Session, actor: User, role: str, collection: str,
         return True
     if collection == "class-timetable-change-requests":
         if role == "teacher":
-            return _change_request_owned(item, actor) or not any(
-                str(item.get(k) or "").strip()
-                for k in (
-                    "requestedByEmail",
-                    "teacherEmail",
-                    "email",
-                    "createdByEmail",
-                    "ownerEmail",
-                    "requestedBy",
-                    "createdBy",
-                    "ownerTeacherId",
-                    "teacherId",
-                    "userId",
-                )
+            return _change_request_owned(item, actor) or (
+                _change_request_unowned(item)
+                and _item_in_teacher_scope(item, _teacher_scope_pairs(db, actor))
             )
         if role == "coordinator":
             band = _coordinator_band(db, actor)
@@ -806,15 +864,136 @@ def _actor_may_mutate_item(db: Session, actor: User, role: str, collection: str,
     if collection not in _ALLOCATION_SCOPED_COLLECTIONS:
         return True
     if role == "teacher":
-        scope_pairs = {
-            (class_key(entry.get("className")), section_key(entry.get("section")))
-            for entry in _teacher_roster_scope(db, actor)
-        }
-        return _item_in_teacher_scope(item, scope_pairs)
+        if not _item_in_teacher_scope(item, _teacher_scope_pairs(db, actor)):
+            return False
+        if collection == "extra-classes":
+            # Teachers edit only the extended classes they created; unowned legacy rows stay editable in scope.
+            owner = str(item.get("createdByUserId") or "").strip().lower()
+            return not owner or owner == str(actor.id).lower()
+        return True
     if role == "coordinator":
         band = _coordinator_band(db, actor)
         return bool(band and _item_in_coordinator_band(item, band))
     return False
+
+
+def _norm_academic_year(value) -> str:
+    return re.sub(r"\s*[-–—/]\s*", "-", str(value or "").strip())
+
+
+def _validate_teacher_allocation_duplicates(db: Session, campus_id: UUID, items: list) -> None:
+    """One active allocation per teacher + class + section + subject + academic year (409 on repeat)."""
+    seen: set[tuple[str, str, str, str, str]] = set()
+    for raw in items:
+        if not isinstance(raw, dict):
+            continue
+        if str(raw.get("status") or "").strip().lower() not in _ACTIVE_ALLOCATION_STATUSES:
+            continue
+        user = _resolve_allocation_user(db, campus_id, raw)
+        email = str(raw.get("email") or raw.get("teacherEmail") or "").strip().lower()
+        employee = str(raw.get("employeeId") or raw.get("id") or "").strip().lower()
+        if user is not None:
+            teacher = f"user:{user.id}"
+        elif email:
+            teacher = f"email:{email}"
+        elif employee:
+            teacher = f"employee:{employee}"
+        else:
+            continue
+        class_teacher = raw.get("classTeacher") if isinstance(raw.get("classTeacher"), dict) else {}
+        body_year = _norm_academic_year(raw.get("academicYear") or class_teacher.get("academicYear"))
+        for mapping in raw.get("mappings") or []:
+            if not isinstance(mapping, dict):
+                continue
+            class_name = str(mapping.get("className") or "").strip()
+            subject = str(mapping.get("subject") or "").strip()
+            if not class_name or not subject:
+                continue
+            section = str(mapping.get("section") or "").strip()
+            year = _norm_academic_year(mapping.get("academicYear")) or body_year
+            key = (teacher, class_key(class_name), section_key(section), _norm_subject(subject), year)
+            if key in seen:
+                label = f"{class_name}{f' {section}' if section else ''} / {subject}"
+                fail(
+                    409,
+                    "duplicate_allocation",
+                    f"Duplicate teacher allocation: this teacher is already allocated {label}"
+                    f"{f' for {year}' if year else ''}.",
+                )
+            seen.add(key)
+
+
+def _parse_extra_class_date(value: str) -> bool:
+    for fmt in ("%d-%m-%Y", "%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            datetime.strptime(value, fmt)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def _validate_extra_class_formats(body: dict, label: str) -> None:
+    date_value = str(body.get("date") or "").strip()
+    if date_value and not _parse_extra_class_date(date_value):
+        fail(422, "validation_error", f"{label}: date {date_value!r} is not a valid date (DD-MM-YYYY).")
+    start = str(body.get("startTime") or "").strip()
+    end = str(body.get("endTime") or "").strip()
+    if start or end:
+        start_m = _parse_clock_minutes(start) if start else None
+        end_m = _parse_clock_minutes(end) if end else None
+        if (start and start_m is None) or (end and end_m is None):
+            fail(422, "validation_error", f"{label}: start/end time must look like 03:30 PM or 15:30.")
+        if start_m is not None and end_m is not None and start_m >= end_m:
+            fail(422, "validation_error", f"{label}: end time must be after start time.")
+    for field, limit in _EXTRA_CLASS_MAX_LENGTHS.items():
+        if len(str(body.get(field) or "")) > limit:
+            fail(422, "validation_error", f"{label}: {field} must be at most {limit} characters.")
+
+
+def _validate_extra_class_complete(db: Session, campus_id: UUID, body: dict) -> None:
+    missing = [field for field in _EXTRA_CLASS_REQUIRED_FIELDS if not str(body.get(field) or "").strip()]
+    if missing:
+        fail(422, "validation_error", f"Extended class is missing required fields: {', '.join(missing)}.")
+    _validate_extra_class_formats(body, "Extended class")
+    subject_names = _campus_subject_names(db, campus_id)
+    if subject_names and _norm_subject(body["subject"]) not in subject_names:
+        fail(422, "validation_error", f"Unknown subject {body['subject']!r}. Use a subject from the campus subject list.")
+    class_sections = _campus_class_section_index(db, campus_id)
+    if class_sections:
+        ck = class_key(body["className"])
+        if ck not in class_sections:
+            fail(422, "validation_error", f"Unknown class {body['className']!r}.")
+        if section_key(body["section"]) not in class_sections[ck]:
+            fail(422, "validation_error", f"Unknown section {body['section']!r} for class {body['className']!r}.")
+
+
+def _same_extra_class(left: dict, right: dict) -> bool:
+    return all(
+        str(left.get(field) or "").strip() == str(right.get(field) or "").strip()
+        for field in _EXTRA_CLASS_EDITABLE_FIELDS
+    )
+
+
+def _stamp_extra_class_owners(actor: User, items: list, existing: list[dict]) -> None:
+    """createdByUserId is server-owned: copied from the stored row, or the actor for new rows."""
+    existing_by_id = {str(item.get("id") or ""): item for item in existing}
+    for raw in items:
+        if not isinstance(raw, dict):
+            fail(422, "invalid_body", "Each item must be an object.")
+        public_id = _public_id_for("extra-classes", raw, "")
+        prior = existing_by_id.get(public_id) if public_id else None
+        if prior is None:
+            raw["createdByUserId"] = str(actor.id)
+        elif prior.get("createdByUserId"):
+            raw["createdByUserId"] = prior["createdByUserId"]
+        else:
+            raw.pop("createdByUserId", None)
+
+
+def _audit_snapshot(item: dict) -> str:
+    body = {k: v for k, v in item.items() if not str(k).startswith("_")}
+    return json.dumps(body, default=str, ensure_ascii=False)
 
 
 def replace_records(db: Session, actor: User, collection: str, items: list) -> list[dict]:
@@ -827,12 +1006,37 @@ def replace_records(db: Session, actor: User, collection: str, items: list) -> l
 
     role = _code(db, actor)
     working_items = list(items)
+    existing_all: list[dict] | None = None
+    if collection in {"extra-classes", "class-timetables"} or (
+        collection in _SCOPED_REPLACE_COLLECTIONS and role not in _UNSCOPED_STAFF
+    ):
+        existing_all = _campus_items_unscoped(db, actor, collection)
+
+    if collection == "extra-classes":
+        _stamp_extra_class_owners(actor, working_items, existing_all or [])
+        existing_by_id = {str(item.get("id") or ""): item for item in existing_all or []}
+        for index, raw in enumerate(working_items):
+            prior = existing_by_id.get(_public_id_for(collection, raw, ""))
+            if prior is None or not _same_extra_class(raw, prior):
+                _validate_extra_class_formats(raw, f"Extended class item {index + 1}")
 
     if collection in _SCOPED_REPLACE_COLLECTIONS and role not in _UNSCOPED_STAFF:
-        existing = _campus_items_unscoped(db, actor, collection)
+        existing = existing_all or []
+        existing_by_id = {str(item.get("id") or ""): item for item in existing}
+        submitted: list = []
         for raw in working_items:
             if not isinstance(raw, dict):
                 fail(422, "invalid_body", "Each item must be an object.")
+            prior = existing_by_id.get(_public_id_for(collection, raw, ""))
+            if (
+                collection == "extra-classes"
+                and prior is not None
+                and _same_extra_class(raw, prior)
+                and not _actor_may_mutate_item(db, actor, role, collection, prior)
+            ):
+                # Untouched row the actor may not edit (e.g. another teacher's): the stored copy is kept below.
+                continue
+            submitted.append(raw)
             stamped = dict(raw)
             if collection == "class-timetable-change-requests" and role == "teacher":
                 stamped.setdefault("requestedByEmail", str(actor.email or "").strip().lower())
@@ -855,15 +1059,25 @@ def replace_records(db: Session, actor: User, collection: str, items: list) -> l
             _public_id_for(collection, item, str(item.get("id") or ""))
             for item in keep
         }
-        for raw in working_items:
+        for raw in submitted:
             public_id = _public_id_for(collection, raw, "")
             if public_id and public_id in keep_ids:
                 fail(403, "forbidden", "You cannot overwrite records outside your allocated classes.")
-        working_items = keep + working_items
+        if collection == "class-timetables" and role not in _TIMETABLE_DELETERS:
+            submitted_ids = {_public_id_for(collection, raw, "") for raw in submitted}
+            dropped = [
+                str(item.get("id") or "")
+                for item in existing
+                if str(item.get("id") or "") not in keep_ids and str(item.get("id") or "") not in submitted_ids
+            ]
+            if dropped:
+                fail(403, "forbidden", "Only Principal, Admin or Director can delete class timetables.")
+        working_items = keep + submitted
 
     previous_class_teachers: dict[tuple[str, str], UUID] = {}
     if collection == "teacher-allocations":
         _validate_teacher_allocation_subjects(db, actor.campus_id, working_items)
+        _validate_teacher_allocation_duplicates(db, actor.campus_id, working_items)
         old_rows = db.scalars(
             select(AcademicsRecord).where(
                 AcademicsRecord.campus_id == actor.campus_id,
@@ -881,6 +1095,23 @@ def replace_records(db: Session, actor: User, collection: str, items: list) -> l
 
     if collection == "student-star-ratings":
         _validate_student_star_ratings(working_items)
+
+    if collection == "class-timetables":
+        kept_ids = {
+            _public_id_for(collection, raw, "") for raw in working_items if isinstance(raw, dict)
+        }
+        for item in existing_all or []:
+            removed_id = str(item.get("id") or "")
+            if removed_id and removed_id not in kept_ids:
+                write_audit(
+                    db,
+                    action="CLASS_TIMETABLE_DELETED",
+                    entity_type=collection,
+                    entity_id=removed_id[:64],
+                    actor_id=actor.id,
+                    campus_id=actor.campus_id,
+                    details=_audit_snapshot(item),
+                )
 
     db.execute(
         delete(AcademicsRecord).where(
@@ -931,3 +1162,99 @@ def replace_records(db: Session, actor: User, collection: str, items: list) -> l
 
     db.commit()
     return list_records(db, actor, collection)
+
+
+def _get_row(db: Session, actor: User, collection: str, record_id: str) -> AcademicsRecord | None:
+    return db.scalar(
+        select(AcademicsRecord).where(
+            AcademicsRecord.campus_id == actor.campus_id,
+            AcademicsRecord.collection == collection,
+            AcademicsRecord.public_id == str(record_id or "").strip(),
+        )
+    )
+
+
+def update_extra_class(db: Session, actor: User, record_id: str, patch: dict) -> dict:
+    """Save Changes on one extended class: owner teacher (in scope), in-band coordinator, or leadership."""
+    collection = "extra-classes"
+    if not isinstance(patch, dict):
+        fail(422, "invalid_body", "Body must be a JSON object.")
+    if not _can_write(db, actor, collection):
+        fail(403, "forbidden", "You are not allowed to change extended classes.")
+    role = _code(db, actor)
+    row = _get_row(db, actor, collection, record_id)
+    if row is None:
+        fail(404, "not_found", "Extended class not found.")
+    current = _as_item(row)
+    if not _actor_may_mutate_item(db, actor, role, collection, current):
+        fail(403, "forbidden", "You can only edit extended classes you created for your allocated classes.")
+
+    updated = dict(row.body or {})
+    for field in _EXTRA_CLASS_EDITABLE_FIELDS:
+        if field not in patch:
+            continue
+        value = patch[field]
+        if value is not None and not isinstance(value, (str, int, float)):
+            fail(422, "invalid_body", f"{field} must be text.")
+        updated[field] = str(value if value is not None else "").strip()
+    class_name = str(updated.get("className") or "").strip()
+    section = str(updated.get("section") or "").strip()
+    updated["classSection"] = f"{class_name}-{section}" if class_name and section else class_name or section
+    _validate_extra_class_complete(db, actor.campus_id, updated)
+    if not _actor_may_mutate_item(db, actor, role, collection, {**updated, "id": row.public_id}):
+        fail(403, "forbidden", "You cannot move an extended class outside your allocated classes.")
+
+    previous = dict(row.body or {})
+    changed = [f for f in _EXTRA_CLASS_EDITABLE_FIELDS if str(previous.get(f) or "") != str(updated.get(f) or "")]
+    updated["id"] = row.public_id
+    updated["updatedByUserId"] = str(actor.id)
+    row.body = updated
+    row.updated_at = datetime.now(timezone.utc)
+    write_audit(
+        db,
+        action="EXTRA_CLASS_UPDATED",
+        entity_type=collection,
+        entity_id=row.public_id[:64],
+        actor_id=actor.id,
+        campus_id=actor.campus_id,
+        details=json.dumps(
+            {"changed": changed, "before": {f: previous.get(f) for f in changed}},
+            default=str,
+            ensure_ascii=False,
+        ),
+    )
+    db.commit()
+    db.refresh(row)
+    return _as_item(row)
+
+
+def delete_record(db: Session, actor: User, collection: str, record_id: str) -> dict:
+    """Delete one class timetable / extended class with the same scope rules as PUT, plus an audit snapshot."""
+    _ensure_collection(collection)
+    if collection not in _SINGLE_DELETE_COLLECTIONS:
+        fail(405, "method_not_allowed", "Single-record delete is not available for this collection.")
+    if not _can_write(db, actor, collection):
+        fail(403, "forbidden", "You are not allowed to delete academics records.")
+    role = _code(db, actor)
+    if collection == "class-timetables" and role not in _TIMETABLE_DELETERS:
+        fail(403, "forbidden", "Only Principal, Admin or Director can delete class timetables.")
+    row = _get_row(db, actor, collection, record_id)
+    if row is None:
+        fail(404, "not_found", "Record not found.")
+    item = _as_item(row)
+    if not _actor_may_mutate_item(db, actor, role, collection, item):
+        fail(403, "forbidden", "You cannot delete records outside your allocated classes.")
+    public_id = row.public_id
+    action = "CLASS_TIMETABLE_DELETED" if collection == "class-timetables" else "EXTRA_CLASS_DELETED"
+    write_audit(
+        db,
+        action=action,
+        entity_type=collection,
+        entity_id=public_id[:64],
+        actor_id=actor.id,
+        campus_id=actor.campus_id,
+        details=_audit_snapshot(item),
+    )
+    db.delete(row)
+    db.commit()
+    return {"id": public_id, "deleted": True}

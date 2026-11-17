@@ -1,6 +1,7 @@
 import React from 'react'
-import { TextAlignJustify, Search } from 'lucide-react'
+import { TextAlignJustify } from 'lucide-react'
 import UserDropdown from './Components/UserDropdown'
+import GlobalSearch from './Components/GlobalSearch'
 import UserNotifications from './Components/UserNotifications'
 import { getPageTitle } from './Components/TitleMappings'
 import { useLocation } from 'react-router-dom'
@@ -23,6 +24,7 @@ const CommonHeader = ({ toggleSidebar, sidebarHidden }) => {
                         <h1 className='text-2xl font-bold hidden md:block'>{pageTitle}</h1>
                     </div>
                     <div className="flex items-center gap-x-3 lg:order-2">
+                        <GlobalSearch key={location.pathname} />
                         <UserNotifications />
                         <UserDropdown />
                     </div>

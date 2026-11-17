@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Download, EllipsisIcon, Plus } from 'lucide-
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import EditRequestModal from '../../../Common/CommonComponents/EditRequestModal'
+import { filterListRows } from '../../../Common/listFiltering'
 import { getInventoryItems, hydrateInventoryItemsFromApi, CATEGORIES, statusBadgeColor } from './inventoryData'
 
 const Inventory = ({ readOnly = false }) => {
@@ -21,16 +22,14 @@ const Inventory = ({ readOnly = false }) => {
     }, [])
 
     const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase()
-        return inventoryItems.filter((item) => {
-            if (category && item.category !== category) return false
-            if (status) {
-                const normalized = String(item.status || '').toLowerCase().replace(/\s+/g, '-')
-                if (normalized !== status) return false
-            }
-            if (!q) return true
-            return [item.itemId, item.itemName, item.supplier, item.category]
-                .some((value) => String(value || '').toLowerCase().includes(q))
+        const rows = inventoryItems.map((item) => ({
+            ...item,
+            statusKey: String(item.status || '').toLowerCase().replace(/\s+/g, '-'),
+        }))
+        return filterListRows(rows, {
+            search,
+            searchKeys: ['itemId', 'itemName', 'supplier', 'category'],
+            equals: { category, statusKey: status },
         })
     }, [inventoryItems, search, category, status])
 

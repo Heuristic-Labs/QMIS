@@ -1,48 +1,34 @@
 # Testing report
 
-Latest regression for Full Regression Triage / Release Readiness (12 November 2026).
+Latest regression: remaining partial closure — HK/Canteen requests, #34 delete gates, #38a search, #42 file uploads (17 November 2026).
 
 ## Full suite
 
 ```bash
 cd backend
-python -m pytest tests/ -q --tb=line
+python -m pytest tests/ -q --tb=line -p no:cacheprovider
 ```
 
-**Result:** **820 passed**, 35 skipped, **0 failed**, **0 errors**  
-Artifact: `docs/_audit_extracts/_full_pytest_final.txt`
+**Result:** **1031 passed**, 35 skipped, **0 failed**  
+Previous run (14 November, evening): 1007 passed, 35 skipped. The skipped tests are PostgreSQL-only migration tests.
 
-### Before (triage reproduce)
+## Focused checks (same day)
 
-**790 passed**, 35 skipped, **22 failed**, **8 errors**  
-Artifact: `docs/_audit_extracts/_full_pytest_triage_out.txt`
+| Suite | Result |
+|---|---|
+| `test_file_fields_uploads.py` | 12 passed |
+| `test_ops_lostfound_transport_receive.py` (department requests) | passed |
+| `test_frontend_fixes_static.py` (HK/Canteen/IT add-request + #38a wires) | green after lesson-plan assertion update |
+| Combined FO/file/static/admin docs slice | 138 passed, 1 fixed flake (lesson-plan submit string) |
+| `node --test src/Common/listFiltering.test.mjs` | 6 passed |
 
-## Focused regression (ops / enrol / TC / academics / finance)
+## Coverage notes
 
-```bash
-cd backend
-python -m pytest tests/test_enroll_fee_gate.py tests/test_admissions.py tests/test_tc_noc_workflow.py tests/test_maintenance_housekeeping_isolation.py tests/test_stationery_gate_workflows.py tests/test_academics_collections.py::test_teacher_allocation_syncs_section_class_teacher tests/test_finance_actions.py::test_gateway_intent_and_approval -q
-```
-
-**Result:** **45 passed**
-
-Covers:
-- Enrol fee gate (receipt / Waived / Paid-token blocked)
-- TC Manager NOC workflow
-- HK/Maint isolation
-- Stationery GRN / issue-return / request decide
-- Teacher allocation sync (isolation fixture)
-- Payment gateway stub intent path
-
-## Browser / API UAT
-
-- `docs/_audit_extracts/_deeper_ops_browser_uat_results.json` — **8/8 API**, **28/28 flows**
-- Prior smoke: `_final_ops_browser_uat_results.json`
+- HK/Canteen create → JD inbox → decide → reread + 403 for wrong roles.
+- Academic attachments: study-material PNG ok / exe rejected / unauthorized 403; admission profile same pattern.
+- Delete gates: teacher activity delete returns exact 403 and record remains.
+- List search: Gatekeeper / JD Audit Planning / Super Admin date filters + batch of 12 `filterListRows` wires covered by static assertions.
 
 ## Frontend
 
-```bash
-npm run build
-```
-
-**Result:** **PASS** (chunk-size warnings only)
+No full Vite production build claimed in this pass. Node unit tests for `listFiltering` are green.

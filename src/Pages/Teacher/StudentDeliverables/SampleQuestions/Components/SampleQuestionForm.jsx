@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { Upload } from 'lucide-react'
+import FileUploadField from '../../../../../Common/CommonComponents/FileUploadField'
 import { useAssignedClassSectionSubject } from '../../../../../Common/Teacher/useAssignedClassSectionSubject'
+import { canUseAcademicFileUploads } from '../../../../../services/academicAttachments'
 import { CLASSES, SECTIONS, SUBJECTS } from '../sampleQuestionsData'
 
 const inputClass =
@@ -21,7 +23,9 @@ const getFileType = (fileName) => {
 }
 
 const SampleQuestionForm = ({ record, onSubmit, formId = 'sample-question-form', readOnly = false }) => {
+    const apiMode = canUseAcademicFileUploads()
     const [fileName, setFileName] = useState(record?.fileName ?? '')
+    const [pendingFiles, setPendingFiles] = useState([])
     const [title, setTitle] = useState(record?.title ?? '')
     const [description, setDescription] = useState(record?.description ?? '')
     const [className, setClassName] = useState(record?.className ?? '')
@@ -65,14 +69,17 @@ const SampleQuestionForm = ({ record, onSubmit, formId = 'sample-question-form',
     const handleSubmit = (event) => {
         event.preventDefault()
         if (readOnly) return
+        const chosenName = apiMode ? (pendingFiles[0]?.name || fileName) : fileName
         onSubmit({
             title: title.trim(),
             description: description.trim(),
             subject,
             className,
             section,
-            fileName: fileName || record?.fileName || '—',
-            fileType: fileName ? getFileType(fileName) : record?.fileType || 'pdf',
+            fileName: chosenName || record?.fileName || '—',
+            fileType: chosenName ? getFileType(chosenName) : record?.fileType || 'pdf',
+            pendingFiles: apiMode ? pendingFiles : [],
+            fileId: record?.fileId || null,
         })
     }
 
@@ -183,23 +190,37 @@ const SampleQuestionForm = ({ record, onSubmit, formId = 'sample-question-form',
                 </div>
                 {!readOnly && (
                     <div className='flex flex-col gap-y-2 sm:col-span-2 lg:col-span-3'>
-                        <label htmlFor='upload-document' className='text-base font-medium text-[#1E1E1E]'>Upload File:</label>
-                        <label
-                            htmlFor='upload-document'
-                            className='flex items-center justify-center gap-2 border border-dashed border-[#D9D9D9] rounded-md px-4 py-6 cursor-pointer hover:border-[#515DEF] transition-colors'
-                        >
-                            <Upload size={20} className='text-[#808080]' />
-                            <span className='text-sm text-[#808080]'>
-                                {fileName || 'Choose file (PDF, DOC, PPT, images)'}
-                            </span>
-                            <input
-                                type='file'
-                                id='upload-document'
-                                className='hidden'
-                                accept='.pdf,.doc,.docx,.ppt,.pptx,image/*'
-                                onChange={handleFileChange}
+                        {apiMode ? (
+                            <FileUploadField
+                                label='Upload File'
+                                deferred
+                                pendingFiles={pendingFiles}
+                                onPendingChange={setPendingFiles}
+                                multiple={false}
+                                maxFiles={1}
+                                hint='PDF, PNG, JPG, Word or Excel · up to 10 MB · uploads when saved'
                             />
-                        </label>
+                        ) : (
+                            <>
+                                <label htmlFor='upload-document' className='text-base font-medium text-[#1E1E1E]'>Upload File:</label>
+                                <label
+                                    htmlFor='upload-document'
+                                    className='flex items-center justify-center gap-2 border border-dashed border-[#D9D9D9] rounded-md px-4 py-6 cursor-pointer hover:border-[#515DEF] transition-colors'
+                                >
+                                    <Upload size={20} className='text-[#808080]' />
+                                    <span className='text-sm text-[#808080]'>
+                                        {fileName || 'Choose file (PDF, DOC, PPT, images)'}
+                                    </span>
+                                    <input
+                                        type='file'
+                                        id='upload-document'
+                                        className='hidden'
+                                        accept='.pdf,.doc,.docx,.ppt,.pptx,image/*'
+                                        onChange={handleFileChange}
+                                    />
+                                </label>
+                            </>
+                        )}
                     </div>
                 )}
             </div>

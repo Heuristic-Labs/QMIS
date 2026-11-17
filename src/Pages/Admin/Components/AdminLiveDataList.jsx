@@ -1,4 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import ListPagination from '../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../Common/useListPagination'
+import { emptyListMessage } from '../../../Common/listPagination'
+import { filterListRows } from '../../../Common/listFiltering'
 
 /**
  * Shared Admin list shell that always renders rows from a live loader (no hardcoded tbody).
@@ -37,14 +41,11 @@ export default function AdminLiveDataList({
         return () => { active = false }
     }, [loadRows])
 
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase()
-        if (!q) return rows
-        return rows.filter((row) =>
-            searchKeys.some((key) => String(row[key] ?? '').toLowerCase().includes(q))
-            || Object.values(row).some((value) => String(value ?? '').toLowerCase().includes(q)),
-        )
-    }, [rows, search, searchKeys])
+    const filtered = useMemo(
+        () => filterListRows(rows, { search, searchKeys }),
+        [rows, search, searchKeys],
+    )
+    const pagination = useListPagination(filtered, { resetKey: search })
 
     return (
         <section className='space-y-4'>
@@ -91,10 +92,10 @@ export default function AdminLiveDataList({
                             {filtered.length === 0 ? (
                                 <tr>
                                     <td colSpan={columns.length} className='px-2 py-8 text-center text-[#667085]'>
-                                        No live records found.
+                                        {loading ? 'Loading…' : emptyListMessage(rows.length)}
                                     </td>
                                 </tr>
-                            ) : filtered.map((row, index) => (
+                            ) : pagination.rows.map((row, index) => (
                                 <tr key={row.id || row.key || index} className='border-b border-[#f2f4f7] hover:bg-[#f2f4f7]'>
                                     {columns.map((col) => (
                                         <td key={col.key} className='px-2 py-4 text-[#667085]'>
@@ -106,7 +107,7 @@ export default function AdminLiveDataList({
                         </tbody>
                     </table>
                 </div>
-                <p className='text-sm text-[#515DEF] mt-3'>Showing {filtered.length} of {rows.length} live entries</p>
+                <ListPagination pagination={pagination} showPageSize className='px-0' />
             </div>
         </section>
     )

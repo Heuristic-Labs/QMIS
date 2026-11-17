@@ -7,13 +7,21 @@ import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import EditRequestModal from '../../../Common/CommonComponents/EditRequestModal'
 import DeleteRequestModal from '../../../Common/CommonComponents/DeleteRequestModal'
-import { getRequests, hydrateRequestsFromApi, priorityBadgeColor, statusBadgeColor } from './requestsData'
+import { emptyListMessage } from '../../../Common/listPagination'
+import { getRequests, getRequestsLoadState, hydrateRequestsFromApi, priorityBadgeColor, statusBadgeColor } from './requestsData'
 
 const RequestsApprovalsList = () => {
     const [requests, setRequests] = useState(() => getRequests())
+    const [loadState, setLoadState] = useState(() => getRequestsLoadState())
     useEffect(() => {
-        hydrateRequestsFromApi().finally(() => setRequests(getRequests()))
+        setLoadState(getRequestsLoadState())
+        hydrateRequestsFromApi().finally(() => {
+            setRequests(getRequests())
+            setLoadState(getRequestsLoadState())
+        })
     }, [])
+    const loading = loadState.api && (loadState.status === 'idle' || loadState.status === 'loading')
+    const loadFailed = loadState.api && loadState.status === 'failed'
 
     const [fromDate, setFromDate] = useState(new Date())
     const [toDate, setToDate] = useState(new Date())
@@ -100,7 +108,20 @@ const RequestsApprovalsList = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {requests.map((request) => (
+                            {loading ? (
+                                <tr>
+                                    <td colSpan={10} className="px-2 py-8 text-center text-[#667085]">Loading requests…</td>
+                                </tr>
+                            ) : loadFailed ? (
+                                <tr>
+                                    <td colSpan={10} className="px-2 py-8 text-center text-[#980E0F]" role="alert">{loadState.error || 'Could not load requests from the server.'}</td>
+                                </tr>
+                            ) : requests.length === 0 ? (
+                                <tr>
+                                    <td colSpan={10} className="px-2 py-8 text-center text-[#667085]">{emptyListMessage(0)}</td>
+                                </tr>
+                            ) : null}
+                            {!loading && !loadFailed && requests.map((request) => (
                                 <tr key={request.requestId} className="border-b text-[#667085] border-[#f2f4f7] hover:bg-[#f2f4f7]">
                                     <td className="px-2 py-4 font-medium text-[#1E1E1E] rounded-s-lg">{request.requestId}</td>
                                     <td className="px-2 py-4">{request.requestType}</td>

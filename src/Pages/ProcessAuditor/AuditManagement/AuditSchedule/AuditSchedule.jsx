@@ -2,11 +2,16 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
-import { Calendar, ChevronLeft, ChevronRight, Download, LayoutList, CalendarDays, Search } from 'lucide-react'
+import { Calendar, Download, LayoutList, CalendarDays, Search } from 'lucide-react'
 import ExportModal from '../../../../Common/CommonComponents/ExportModal'
+import ListPagination from '../../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../../Common/useListPagination'
+import { emptyListMessage } from '../../../../Common/listPagination'
 import AuditScheduleCalendar from './AuditScheduleCalendar'
+import { toast } from 'react-toastify'
 import {
     getAuditSchedules,
+    getAuditSchedulesLoadState,
     addAuditSchedule,
     hydrateFromApi,
     DEPARTMENTS,
@@ -16,6 +21,11 @@ import {
 } from './auditScheduleData'
 import { AUDIT_COMPONENTS_KEY, COMPONENT_SEED } from '../../../../Common/demoDomain/auditSeeds'
 import { ensureSeed } from '../../../../Common/demoDomain/storage'
+import { getCampusLoadState, hydrateCampusKey } from '../../../../services/campusJsonStore'
+import { componentLabel, componentsForStream, rubricsOf } from '../../../../Common/auditDomain/auditComponentOptions'
+import { useAuth } from '../../../../context/AuthContext'
+
+const STREAM = 'PROCESS'
 
 const parseDmy = (value) => {
     if (!value) return null
@@ -39,36 +49,52 @@ const AuditSchedule = () => {
     const [recurring, setRecurring] = useState(false)
     const [recurrenceType, setRecurrenceType] = useState('Weekly')
     const [componentId, setComponentId] = useState('')
-    const components = useMemo(() => ensureSeed(AUDIT_COMPONENTS_KEY, COMPONENT_SEED), [])
+    const [components, setComponents] = useState([])
+    const [componentsError, setComponentsError] = useState('')
+    const [loadState, setLoadState] = useState(() => getAuditSchedulesLoadState())
+    const [saving, setSaving] = useState(false)
+    const { email: sessionEmail } = useAuth() || {}
+    const loading = loadState.api && (loadState.status === 'idle' || loadState.status === 'loading')
+    const loadFailed = loadState.api && loadState.status === 'failed'
+    const selectedComponent = components.find((row) => row.id === componentId)
 
     const refresh = () => setSchedules(getAuditSchedules())
 
-    const createSchedule = (event) => {
+    const createSchedule = async (event) => {
         event.preventDefault()
-        const data = new FormData(event.currentTarget)
+        const formElement = event.currentTarget
+        if (saving) return
+        const data = new FormData(formElement)
         const iso = String(data.get('startDate') || '')
         const [year, month, day] = iso.split('-')
-        const selected = components.find((row) => row.id === componentId)
-        addAuditSchedule({
-            auditName: data.get('auditName'),
-            department: data.get('department'),
-            isRecurring: data.get('isRecurring') === 'yes',
-            recurrenceType: data.get('recurrenceType'),
-            dayOfWeek: Number(data.get('dayOfWeek')),
-            dayOfMonth: Number(data.get('dayOfMonth')),
-            startDate: day && month && year ? `${day}-${month}-${year}` : iso,
-            endDate: '',
-            componentId: selected?.id || '',
-            componentName: selected?.component || '',
-            rubric1: selected?.rubric1 || '',
-            rubric2: selected?.rubric2 || '',
-            rubric3: selected?.rubric3 || '',
-            rubric4: selected?.rubric4 || '',
-        })
-        refresh()
-        event.currentTarget.reset()
-        setRecurring(false)
-        setComponentId('')
+        setSaving(true)
+        try {
+            const result = await addAuditSchedule({
+                auditName: String(data.get('auditName') || '').trim(),
+                department: data.get('department'),
+                isRecurring: data.get('isRecurring') === 'yes',
+                recurrenceType: data.get('recurrenceType'),
+                dayOfWeek: Number(data.get('dayOfWeek')),
+                dayOfMonth: Number(data.get('dayOfMonth')),
+                startDate: day && month && year ? `${day}-${month}-${year}` : iso,
+                endDate: '',
+                assignedBy: sessionEmail || '',
+                componentId: selectedComponent?.id || '',
+                componentName: selectedComponent?.component || '',
+                ...rubricsOf(selectedComponent),
+            })
+            if (!result.success) {
+                toast.error(result.message)
+                return
+            }
+            toast.success(`Schedule ${result.record.scheduleId} saved.`)
+            refresh()
+            formElement.reset()
+            setRecurring(false)
+            setComponentId('')
+        } finally {
+            setSaving(false)
+        }
     }
 
     const clearFilters = () => {
@@ -85,8 +111,15 @@ const AuditSchedule = () => {
 
     useEffect(() => {
         let active = true
-        hydrateFromApi().finally(() => {
-            if (active) refresh()
+        Promise.all([hydrateFromApi(), hydrateCampusKey(AUDIT_COMPONENTS_KEY)]).finally(() => {
+            if (!active) return
+            refresh()
+            setLoadState(getAuditSchedulesLoadState())
+            setComponents(componentsForStream(ensureSeed(AUDIT_COMPONENTS_KEY, COMPONENT_SEED), STREAM))
+            const componentState = getCampusLoadState(AUDIT_COMPONENTS_KEY)
+            setComponentsError(componentState.api && componentState.status === 'failed'
+                ? componentState.error || 'Could not load components.'
+                : '')
         })
         return () => { active = false }
     }, [location.pathname])
@@ -108,6 +141,9 @@ const AuditSchedule = () => {
                 .some((value) => String(value || '').toLowerCase().includes(query))
         })
     }, [schedules, appliedSearch, department, frequency, status, fromDate, toDate])
+    const pagination = useListPagination(filtered, {
+        resetKey: [appliedSearch, department, frequency, status, fromDate?.getTime(), toDate?.getTime()].join('|'),
+    })
 
     return (
         <section>
@@ -235,17 +271,27 @@ const AuditSchedule = () => {
             <form onSubmit={createSchedule} className='bg-white rounded-2xl shadow-md p-4 mt-8 grid md:grid-cols-3 gap-3'>
                 <h2 className='md:col-span-3 text-lg font-medium'>Create schedule</h2>
                 <p className='md:col-span-3 text-xs text-[#667085]'>Attach component + Rubric-1..4 with the schedule so observations can use them together.</p>
+                {loading ? <p className='md:col-span-3 text-sm text-[#667085]'>Loading saved schedules and components…</p> : null}
+                {loadFailed ? (
+                    <p className='md:col-span-3 text-sm text-[#FF0000]'>
+                        Could not load schedules{loadState.error ? `: ${loadState.error}` : ''}. Refresh before creating a schedule.
+                    </p>
+                ) : null}
+                {componentsError ? <p className='md:col-span-3 text-sm text-[#FF0000]'>Could not load components: {componentsError}</p> : null}
                 <input name='auditName' required placeholder='Schedule name' className='border rounded-md px-2 py-2 text-sm' />
                 <select name='department' className='border rounded-md px-2 py-2 text-sm'>{DEPARTMENTS.map((item) => <option key={item}>{item}</option>)}</select>
                 <input name='startDate' type='date' required className='border rounded-md px-2 py-2 text-sm' />
                 <select value={componentId} onChange={(event) => setComponentId(event.target.value)} className='border rounded-md px-2 py-2 text-sm md:col-span-2'>
-                    <option value=''>Select component (with rubrics)</option>
+                    <option value=''>{components.length ? 'Select component (with rubrics)' : 'No saved components — add them under Components & Rubrics'}</option>
                     {components.map((row) => (
-                        <option key={row.id} value={row.id}>
-                            {row.component}{row.subComponent ? ` / ${row.subComponent}` : ''}
-                        </option>
+                        <option key={row.id} value={row.id}>{componentLabel(row)}</option>
                     ))}
                 </select>
+                {selectedComponent ? (
+                    <p className='md:col-span-3 text-xs text-[#667085]'>
+                        Rubrics: {[1, 2, 3, 4].map((level) => `R${level}: ${selectedComponent[`rubric${level}`] || '—'}`).join(' · ')}
+                    </p>
+                ) : null}
                 <select name='isRecurring' value={recurring ? 'yes' : 'no'} onChange={(event) => setRecurring(event.target.value === 'yes')} className='border rounded-md px-2 py-2 text-sm'>
                     <option value='no'>One-time</option>
                     <option value='yes'>Recurring</option>
@@ -262,7 +308,9 @@ const AuditSchedule = () => {
                     </select>
                 )}
                 {recurring && recurrenceType === 'Monthly' && <input name='dayOfMonth' type='number' min='1' max='31' required placeholder='Day of month' className='border rounded-md px-2 py-2 text-sm' />}
-                <button type='submit' className='bg-[#515DEF] text-white text-sm rounded-md cursor-pointer'>Save schedule</button>
+                <button type='submit' disabled={saving || loading || loadFailed} className='bg-[#515DEF] text-white text-sm rounded-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'>
+                    {saving ? 'Saving…' : 'Save schedule'}
+                </button>
             </form>
 
             {viewMode === 'list' ? (
@@ -295,9 +343,11 @@ const AuditSchedule = () => {
                                 <tbody>
                                     {filtered.length === 0 ? (
                                         <tr>
-                                            <td colSpan={7} className='px-2 py-8 text-center text-[#667085]'>No schedules match the filters.</td>
+                                            <td colSpan={7} className='px-2 py-8 text-center text-[#667085]'>
+                                                {loading ? 'Loading schedules…' : loadFailed ? 'Schedules could not be loaded.' : emptyListMessage(schedules.length)}
+                                            </td>
                                         </tr>
-                                    ) : filtered.map((record) => (
+                                    ) : pagination.rows.map((record) => (
                                         <tr key={record.id} className='border-b text-[#667085] border-[#f2f4f7] hover:bg-[#f2f4f7] rounded-lg'>
                                             <td className='px-2 py-4 font-medium text-[#1E1E1E] rounded-s-lg'>{record.scheduleId}</td>
                                             <td className='px-2 py-4 font-medium text-[#515DEF] whitespace-nowrap'>{record.auditId}</td>
@@ -317,22 +367,7 @@ const AuditSchedule = () => {
                         </div>
                     </div>
 
-                    <div className='flex justify-between items-center px-4 mt-4'>
-                        <p className='text-sm font-medium text-[#515DEF]'>
-                            Showing 1 to {filtered.length} of {filtered.length} entries
-                        </p>
-                        <div className='flex justify-center gap-x-2 flex-wrap'>
-                            <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                                <ChevronLeft size={16} />
-                            </button>
-                            <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                                1
-                            </button>
-                            <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                                <ChevronRight size={16} />
-                            </button>
-                        </div>
-                    </div>
+                    <ListPagination pagination={pagination} showPageSize />
                 </>
             ) : (
                 <div className='mt-8'>

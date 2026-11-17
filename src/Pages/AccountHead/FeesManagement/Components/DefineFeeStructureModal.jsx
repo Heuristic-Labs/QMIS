@@ -427,7 +427,7 @@ const DefineFeeStructureModal = ({ isOpen, onClose, editingStructure = null }) =
             const verb = isEdit ? 'Updated' : 'Saved'
             const routePart = transportSelected && form.routeName ? ` · ${form.routeName}` : ''
             if (!result?.persist?.success) {
-                toast.error(result?.persist?.message || 'Fee structure saved locally but API push failed.')
+                toast.error(result?.persist?.message || 'Fee structure was not saved — the finance server did not accept it.')
             } else if (transportSelected && form.routeId) {
                 toast.success(
                     `${verb} ${form.routeName || 'route'} transport fee · ${schedule.planLabel}. Students on this route are billed when the Transport Manager enrolls them.`,

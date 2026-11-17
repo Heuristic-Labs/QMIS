@@ -29,6 +29,10 @@ class DecideIn(BaseModel):
     remarks: str = ""
 
 
+class OverrideIn(BaseModel):
+    reason: str = ""
+
+
 @router.get("")
 def list_route(db: Session = Depends(get_db), user: User = Depends(require_permission("tc.read"))) -> list[dict]:
     return svc.list_requests(db, user)
@@ -73,6 +77,17 @@ def noc_route(
     ref: str, body: DecideIn, db: Session = Depends(get_db), user: User = Depends(require_permission("tc.noc"))
 ) -> dict:
     return svc.decide_noc(db, user, ref, decision=body.decision, remarks=body.remarks)
+
+
+@router.post("/{ref}/noc/{role_code}/override")
+def noc_override_route(
+    ref: str,
+    role_code: str,
+    body: OverrideIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("tc.decide")),
+) -> dict:
+    return svc.override_noc(db, user, ref, role_code=role_code, reason=body.reason)
 
 
 @router.post("/{ref}/decide")

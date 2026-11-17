@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import DatePicker from 'react-datepicker'
-import 'react-datepicker/dist/react-datepicker.css'
-import { Calendar, EllipsisIcon, ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { EllipsisIcon, ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import EditRequestModal from '../../../Common/CommonComponents/EditRequestModal'
@@ -14,8 +12,7 @@ import { getParentsList, mapStaffParentApiRowToListRow } from './parentDatabaseD
 /** @typedef {'live' | 'api-off' | 'cached-api-failed' | 'empty-api-failed'} DataSource */
 
 const ParentsList = () => {
-    const [fromDate, setFromDate] = useState(null)
-    const [toDate, setToDate] = useState(null)
+    const [classFilter, setClassFilter] = useState('')
     const [exportModal, setExportModal] = useState(false)
     const [editRequestModal, setEditRequestModal] = useState(false)
     const [search, setSearch] = useState('')
@@ -69,18 +66,24 @@ const ParentsList = () => {
         loadParents()
     }, [loadParents, reloadKey])
 
+    const classOptions = useMemo(
+        () => [...new Set(rows.map((parent) => parent.className).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+        [rows],
+    )
+
     const filtered = useMemo(() => {
         const query = search.trim().toLowerCase()
-        if (!query) return rows
         return rows.filter((parent) => {
+            if (classFilter && parent.className !== classFilter) return false
+            if (!query) return true
             const haystack = `${parent.parentId} ${parent.parentName} ${parent.email} ${parent.mobileNumber} ${parent.studentName} ${parent.admissionNumber} ${parent.className} ${parent.section} ${parent.studentId}`.toLowerCase()
             return haystack.includes(query)
         })
-    }, [rows, search])
+    }, [rows, search, classFilter])
 
     useEffect(() => {
         setPage(1)
-    }, [search, pageSize, rows.length])
+    }, [search, classFilter, pageSize, rows.length])
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize) || 1)
     const safePage = Math.min(page, totalPages)
@@ -97,8 +100,7 @@ const ParentsList = () => {
                         type='button'
                         onClick={() => {
                             setSearch('')
-                            setFromDate(null)
-                            setToDate(null)
+                            setClassFilter('')
                         }}
                         className='bg-[#515DEF] text-white uppercase text-sm px-6 py-2 border border-[#515DEF] rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer'
                     >
@@ -121,38 +123,18 @@ const ParentsList = () => {
                         />
                     </div>
                     <div className='flex flex-col gap-y-2'>
-                        <label htmlFor='status' className='text-base font-medium text-[#808080]'>Status</label>
-                        <select id='status' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'>
+                        <label htmlFor='class-filter' className='text-base font-medium text-[#808080]'>Class</label>
+                        <select
+                            id='class-filter'
+                            value={classFilter}
+                            onChange={(event) => setClassFilter(event.target.value)}
+                            className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'
+                        >
                             <option value=''>All</option>
+                            {classOptions.map((name) => (
+                                <option key={name} value={name}>{name}</option>
+                            ))}
                         </select>
-                    </div>
-                    <div className='flex flex-col gap-y-2'>
-                        <label className='text-base font-medium text-[#808080]'>From</label>
-                        <div className='relative w-full'>
-                            <DatePicker
-                                selected={fromDate}
-                                onChange={(date) => setFromDate(date)}
-                                isClearable
-                                showMonthYearDropdown
-                                scrollableMonthYearDropdown
-                                className='w-full text-sm text-[#808080] border border-[#D9D9D9] rounded-md px-3 py-2 pr-10 focus:outline-none'
-                            />
-                            <Calendar size={16} className='absolute right-3 top-1/2 -translate-y-1/2 text-[#808080] pointer-events-none' />
-                        </div>
-                    </div>
-                    <div className='flex flex-col gap-y-2'>
-                        <label className='text-base font-medium text-[#808080]'>To</label>
-                        <div className='relative'>
-                            <DatePicker
-                                selected={toDate}
-                                onChange={(date) => setToDate(date)}
-                                isClearable
-                                showMonthYearDropdown
-                                scrollableMonthYearDropdown
-                                className='w-full text-sm text-[#808080] border border-[#D9D9D9] rounded-md px-3 py-2 pr-10 focus:outline-none'
-                            />
-                            <Calendar size={16} className='absolute right-3 top-1/2 -translate-y-1/2 text-[#808080] pointer-events-none' />
-                        </div>
                     </div>
                 </div>
             </div>
@@ -240,7 +222,9 @@ const ParentsList = () => {
                             {!loading && filtered.length === 0 && (
                                 <tr>
                                     <td colSpan={10} className='px-2 py-10 text-center text-[#667085]'>
-                                        No parents yet. Each enrolled student appears as one row with guardian contact after Enroll.
+                                        {rows.length
+                                            ? 'No records match the filters.'
+                                            : 'No parents yet. Each enrolled student appears as one row with guardian contact after Enroll.'}
                                     </td>
                                 </tr>
                             )}

@@ -99,9 +99,15 @@ const storeActionForStatus = (status) => {
     const value = String(status || '').toUpperCase()
     if (value === 'DRAFT' || value === 'QUOTATION_PENDING') return 'advance'
     if (value === 'PO_REQUIRED') return 'advance'
-    if (value === 'PO_RAISED') return 'mark_po_approved'
-    if (value === 'PO_APPROVED') return 'complete'
     return null
+}
+
+/** Why Store cannot advance from this status (JD / Finance decide, or goods receipt completes it). */
+const storeWaitMessage = (status) => {
+    const value = String(status || '').toUpperCase()
+    if (value === 'PO_RAISED') return 'PO raised. Waiting for Joint Director / Finance to approve the purchase order.'
+    if (value === 'PO_APPROVED') return 'PO approved. Record the goods receipt (GRN) to complete this purchase.'
+    return `No store advance from ${status}. Waiting for JD / Finance decision or goods receipt.`
 }
 
 export async function advanceStationeryProcurement(id, { action, comment } = {}) {
@@ -112,10 +118,7 @@ export async function advanceStationeryProcurement(id, { action, comment } = {})
     if (canUseOpsApi()) {
         const resolved = action || storeActionForStatus(current.status)
         if (!resolved) {
-            return {
-                success: false,
-                message: `No store advance from ${current.status}. Waiting for JD / Finance decision or goods receipt.`,
-            }
+            return { success: false, message: storeWaitMessage(current.status) }
         }
         try {
             const record = await stationeryDecideProcurementApi(id, { action: resolved, comment: comment || '' })

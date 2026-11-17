@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar, Upload } from 'lucide-react'
+import FileUploadField from '../../../../../Common/CommonComponents/FileUploadField'
 import { useAssignedClassSectionSubject } from '../../../../../Common/Teacher/useAssignedClassSectionSubject'
+import { canUseAcademicFileUploads } from '../../../../../services/academicAttachments'
 import { CLASSES, SECTIONS, SUBJECTS } from '../../../AssignedClass/assignedClassData'
 
 const inputClass =
@@ -23,6 +25,7 @@ const formatDate = (date) => {
 }
 
 const HomeFunForm = ({ onSubmit, formId = 'home-fun-form' }) => {
+    const apiMode = canUseAcademicFileUploads()
     const [assessmentType, setAssessmentType] = useState('')
     const [className, setClassName] = useState('')
     const [section, setSection] = useState('')
@@ -30,6 +33,7 @@ const HomeFunForm = ({ onSubmit, formId = 'home-fun-form' }) => {
     const [assignedDate, setAssignedDate] = useState(new Date())
     const [dueDate, setDueDate] = useState(new Date())
     const [attachmentName, setAttachmentName] = useState('')
+    const [pendingFiles, setPendingFiles] = useState([])
 
     const {
         assignments,
@@ -73,7 +77,10 @@ const HomeFunForm = ({ onSubmit, formId = 'home-fun-form' }) => {
             totalMarks: isAssignment ? formData.get('totalMarks') : undefined,
             assignedDate: formatDate(assignedDate),
             dueDate: formatDate(dueDate),
-            attachment: attachmentName || '—',
+            attachment: apiMode
+                ? (pendingFiles[0]?.name || '—')
+                : (attachmentName || '—'),
+            pendingFiles: apiMode ? pendingFiles : [],
         })
     }
 
@@ -234,23 +241,37 @@ const HomeFunForm = ({ onSubmit, formId = 'home-fun-form' }) => {
                             </div>
                         </div>
                         <div className='flex flex-col gap-y-2 sm:col-span-2 lg:col-span-3'>
-                            <label htmlFor='upload-document' className='text-base font-medium text-[#1E1E1E]'>Upload Document:</label>
-                            <label
-                                htmlFor='upload-document'
-                                className='flex items-center justify-center gap-2 border border-dashed border-[#D9D9D9] rounded-md px-4 py-6 cursor-pointer hover:border-[#515DEF] transition-colors'
-                            >
-                                <Upload size={20} className='text-[#808080]' />
-                                <span className='text-sm text-[#808080]'>
-                                    {attachmentName || 'Choose file (PDF, DOC, PPT, images)'}
-                                </span>
-                                <input
-                                    type='file'
-                                    id='upload-document'
-                                    className='hidden'
-                                    accept='.pdf,.doc,.docx,.ppt,.pptx,image/*'
-                                    onChange={(event) => setAttachmentName(event.target.files?.[0]?.name ?? '')}
+                            {apiMode ? (
+                                <FileUploadField
+                                    label='Upload Document'
+                                    deferred
+                                    pendingFiles={pendingFiles}
+                                    onPendingChange={setPendingFiles}
+                                    multiple={false}
+                                    maxFiles={1}
+                                    hint='PDF, PNG, JPG, Word or Excel · up to 10 MB · uploads when saved'
                                 />
-                            </label>
+                            ) : (
+                                <>
+                                    <label htmlFor='upload-document' className='text-base font-medium text-[#1E1E1E]'>Upload Document:</label>
+                                    <label
+                                        htmlFor='upload-document'
+                                        className='flex items-center justify-center gap-2 border border-dashed border-[#D9D9D9] rounded-md px-4 py-6 cursor-pointer hover:border-[#515DEF] transition-colors'
+                                    >
+                                        <Upload size={20} className='text-[#808080]' />
+                                        <span className='text-sm text-[#808080]'>
+                                            {attachmentName || 'Choose file (PDF, DOC, PPT, images)'}
+                                        </span>
+                                        <input
+                                            type='file'
+                                            id='upload-document'
+                                            className='hidden'
+                                            accept='.pdf,.doc,.docx,.ppt,.pptx,image/*'
+                                            onChange={(event) => setAttachmentName(event.target.files?.[0]?.name ?? '')}
+                                        />
+                                    </label>
+                                </>
+                            )}
                         </div>
                     </>
                 )}

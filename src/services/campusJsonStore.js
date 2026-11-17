@@ -14,10 +14,18 @@ import {
 } from './campusAuditApi'
 import { resolveCampusCollection } from './campusCollectionRegistry'
 import { coerceCampusRows } from '../Common/auditDomain/executeAuditDraftStore'
+import { canReplaceCollection, createLoadTracker, LOAD_STATUS, REPLACE_BLOCKED_MESSAGE } from './campusLoadGuard'
 
 /** In-memory campus SoT keyed by storageKey when API mode is on. */
 const memoryByKey = new Map()
 const hydratePromises = new Map()
+const loadTracker = createLoadTracker()
+
+const isUpsertCollection = (meta) => meta?.kind === 'ops' && OPS_ITEM_UPSERT_COLLECTIONS.has(meta.collection)
+
+/** True when a whole-list replace would overwrite a server collection that was never loaded. */
+const replaceBlocked = (storageKey, meta) =>
+    Boolean(meta && canUse(meta.kind) && !isUpsertCollection(meta) && !canReplaceCollection(loadTracker.get(storageKey)))
 
 const recordIdForUpsert = (row) =>
     String(
@@ -56,15 +64,39 @@ export const getCampusMemory = (storageKey) => {
     return structuredClone(memoryByKey.get(storageKey))
 }
 
+/**
+ * Load state for a campus collection: idle | loading | loaded | failed.
+ * Local (non-API) keys always report loaded.
+ */
+export const getCampusLoadState = (storageKey) => {
+    if (!usesCampusApiForKey(storageKey)) return { status: LOAD_STATUS.LOADED, error: '', api: false }
+    return { status: loadTracker.get(storageKey), error: loadTracker.error(storageKey), api: true }
+}
+
 export const setCampusMemory = (storageKey, rows, { push = true } = {}) => {
     // Preserve object-based drafts by wrapping into a one-item array (campus APIs are array-only).
     // Do not silently wipe valid objects to [].
     const list = coerceCampusRows(rows)
-    memoryByKey.set(storageKey, list)
-    if (!push) return Promise.resolve(true)
+    if (!push) {
+        // Rows supplied by a caller that just read/saved them via the API are the server copy.
+        memoryByKey.set(storageKey, list)
+        loadTracker.markLoaded(storageKey)
+        return Promise.resolve(true)
+    }
     const meta = resolveCampusCollection(storageKey)
+    if (replaceBlocked(storageKey, meta)) {
+        console.warn(`[campusJsonStore] ${storageKey}: ${REPLACE_BLOCKED_MESSAGE}`)
+        return Promise.resolve(false)
+    }
+    const previous = memoryByKey.get(storageKey)
+    memoryByKey.set(storageKey, list)
     if (!meta || !canUse(meta.kind)) return Promise.resolve(true)
-    if (meta.kind === 'ops' && OPS_ITEM_UPSERT_COLLECTIONS.has(meta.collection)) {
+    const rollback = () => {
+        if (previous === undefined) memoryByKey.delete(storageKey)
+        else memoryByKey.set(storageKey, previous)
+        return false
+    }
+    if (isUpsertCollection(meta)) {
         return Promise.all(
             clean(meta.kind, list).map((row) => {
                 const id = recordIdForUpsert(row)
@@ -73,14 +105,15 @@ export const setCampusMemory = (storageKey, rows, { push = true } = {}) => {
             }),
         )
             .then(() => true)
-            .catch(() => false)
+            .catch(rollback)
     }
-    return replaceApi(meta.kind, meta.collection, clean(meta.kind, list)).then(() => true).catch(() => false)
+    return replaceApi(meta.kind, meta.collection, clean(meta.kind, list)).then(() => true).catch(rollback)
 }
 
 export const clearCampusJsonMemory = () => {
     memoryByKey.clear()
     hydratePromises.clear()
+    loadTracker.clear()
 }
 
 export const hydrateCampusKey = async (storageKey, seed = []) => {
@@ -89,17 +122,20 @@ export const hydrateCampusKey = async (storageKey, seed = []) => {
     if (!meta || !canUse(meta.kind)) return false
     if (hydratePromises.has(storageKey)) return hydratePromises.get(storageKey)
 
+    loadTracker.markLoading(storageKey)
     const work = (async () => {
         try {
             const rows = await listApi(meta.kind, meta.collection)
             memoryByKey.set(storageKey, clean(meta.kind, rows))
+            loadTracker.markLoaded(storageKey)
             try {
                 localStorage.removeItem(storageKey)
             } catch {
                 /* ignore */
             }
             return true
-        } catch {
+        } catch (err) {
+            loadTracker.markFailed(storageKey, err?.message)
             if (!memoryByKey.has(storageKey)) memoryByKey.set(storageKey, [])
             return false
         } finally {
@@ -151,16 +187,20 @@ export const saveCampusJson = (storageKey, value) => {
 export const persistCampusJson = async (storageKey, value) => {
     const list = coerceCampusRows(value)
     if (usesCampusApiForKey(storageKey)) {
+        const meta = resolveCampusCollection(storageKey)
+        if (replaceBlocked(storageKey, meta)) {
+            return { success: false, api: true, blocked: true, message: REPLACE_BLOCKED_MESSAGE }
+        }
+        const previous = memoryByKey.get(storageKey)
         memoryByKey.set(storageKey, list)
         try {
             localStorage.removeItem(storageKey)
         } catch {
             /* ignore */
         }
-        const meta = resolveCampusCollection(storageKey)
         if (!meta || !canUse(meta.kind)) return { success: true, api: false }
         try {
-            if (meta.kind === 'ops' && OPS_ITEM_UPSERT_COLLECTIONS.has(meta.collection)) {
+            if (isUpsertCollection(meta)) {
                 // Concurrent-safe path: upsert each row; does not delete omitted rows.
                 for (const row of clean(meta.kind, list)) {
                     const id = recordIdForUpsert(row)
@@ -172,6 +212,8 @@ export const persistCampusJson = async (storageKey, value) => {
             await replaceApi(meta.kind, meta.collection, clean(meta.kind, list))
             return { success: true, api: true }
         } catch (err) {
+            if (previous === undefined) memoryByKey.delete(storageKey)
+            else memoryByKey.set(storageKey, previous)
             return { success: false, api: true, message: err?.message || 'API save failed' }
         }
     }

@@ -193,7 +193,8 @@ const Escalations = () => {
                 setExportModal={setExportModal}
                 filename="jd-audit-escalations"
                 title="Joint Director Audit Escalations"
-                rows={ESCALATIONS}
+                rows={[]}
+                unavailableReason='This page shows sample data, not live school records, so it cannot be exported.'
                 exportDescription={<>You are exporting {ESCALATIONS.length} escalation record(s).</>}
             />
         </section>

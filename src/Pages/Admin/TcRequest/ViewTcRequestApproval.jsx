@@ -3,6 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { toast } from 'react-toastify'
 import TcNocHistory from '../../../Common/TcRequest/TcNocHistory'
+import TcNocOverridePanel from '../../../Common/TcRequest/TcNocOverridePanel'
+import TcRequestHistory from '../../../Common/TcRequest/TcRequestHistory'
+import { useAuth } from '../../../context/AuthContext'
 import {
     approveTcRequest,
     decideTcRequestViaApi,
@@ -27,9 +30,10 @@ const Field = ({ label, value }) => (
     </div>
 )
 
-const ViewTcRequestApproval = () => {
+const ViewTcRequestApproval = ({ listPath = '/admin/tc-request-approval' }) => {
     const { id } = useParams()
     const navigate = useNavigate()
+    const { role } = useAuth()
     const [request, setRequest] = useState(() => getTcRequestById(id))
     const [superAdminRemarks, setSuperAdminRemarks] = useState(request?.superAdminRemarks ?? '')
     const [busy, setBusy] = useState(false)
@@ -101,7 +105,7 @@ const ViewTcRequestApproval = () => {
 
     return (
         <section className='space-y-6'>
-            <button type='button' onClick={() => navigate('/admin/tc-request-approval')} className='inline-flex items-center gap-2 text-sm text-[#515DEF] border border-[#515DEF] rounded-md px-4 py-2 hover:bg-[#515DEF] hover:text-white transition-colors cursor-pointer'>
+            <button type='button' onClick={() => navigate(listPath)} className='inline-flex items-center gap-2 text-sm text-[#515DEF] border border-[#515DEF] rounded-md px-4 py-2 hover:bg-[#515DEF] hover:text-white transition-colors cursor-pointer'>
                 <ArrowLeft size={18} />
                 Back to list
             </button>
@@ -136,6 +140,16 @@ const ViewTcRequestApproval = () => {
                     </Section>
 
                     <TcNocHistory nocs={request.nocs} title='Manager NOC approval history' />
+
+                    <TcNocOverridePanel request={request} role={role} onUpdated={setRequest} />
+
+                    {request.status === 'Pending Manager NOCs' ? (
+                        <Section title='Awaiting manager NOCs'>
+                            <p className='text-sm text-[#667085]'>
+                                {request.pendingNocCount || 0} mandatory manager clearance(s) still pending. Final approval unlocks after every NOC is cleared and PRM forwards the request.
+                            </p>
+                        </Section>
+                    ) : null}
 
                     {request.status === 'Pending Super Admin Approval' ? (
                         <Section title='MD / Super Admin final decision'>
@@ -185,6 +199,8 @@ const ViewTcRequestApproval = () => {
                             <Field label='Remarks' value={request.superAdminRemarks} />
                         </Section>
                     ) : null}
+
+                    <TcRequestHistory history={request.history} />
                 </>
             )}
         </section>

@@ -1,4 +1,6 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Navigate, Route, Routes as ReactRoutes } from 'react-router-dom'
 import Dashboard from '../Pages/FileRoom/Dashboard/Dashboard'
 import PendingFeature from '../Pages/FileRoom/PendingFeature'
@@ -85,6 +87,8 @@ const FileRoomRoutes = () => (
 
         <Route path="/file-room" element={<Navigate to="/file-room/dashboard" replace />} />
         <Route path="/file-room/*" element={<Navigate to="/file-room/dashboard" replace />} />
+        {staffCommonRoutes('/file-room', 'fileRoom', 'File Room', { leaveKey: 'fileroom' })}
+        <Route path="/file-room/audit-observations" element={<AssignedAuditObservations />} />
     </ReactRoutes>
 )
 

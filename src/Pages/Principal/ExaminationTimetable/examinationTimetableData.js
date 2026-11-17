@@ -51,6 +51,7 @@ export const SUBJECTS = ['Tamil', 'English', 'Science', 'Social', 'EVS', 'Hindi'
 export const TEACHERS = ['Mr. Ravi Kumar', 'Ms. Anitha Verma', 'Dr. Suresh Menon', 'Mr. Karthik Selvan', 'Mrs. Priya Nair']
 
 export const approvalStatusColor = {
+    'Not submitted': 'text-[#667085] border-[#66708533] bg-[#66708514]',
     Approved: 'text-[#4CAF50] border-[#4CAF5033] bg-[#4CAF5014]',
     Pending: 'text-[#FF9800] border-[#FF980033] bg-[#FF980014]',
     Denied: 'text-[#980E0F] border-[#980E0F33] bg-[#980E0F14]',
@@ -112,7 +113,7 @@ export const mapExamApiToTimetableRecord = (exam) => {
     const status = statusRaw === 'draft' || !statusRaw ? 'Draft' : 'Published'
     const approvalStatus =
         statusRaw === 'draft' || !statusRaw
-            ? 'Pending'
+            ? 'Not submitted'
             : statusRaw === 'submitted' || statusRaw.includes('pending') || statusRaw.includes('await')
               ? 'Pending'
               : statusRaw === 'approved' || statusRaw.includes('publish')

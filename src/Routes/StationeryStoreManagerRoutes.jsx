@@ -1,4 +1,8 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import AddGoodsReceivedPass from '../Pages/FrontOffice/GoodsReceivedPass/AddGoodsReceivedPass'
+import EditGoodsReceivedPass from '../Pages/FrontOffice/GoodsReceivedPass/EditGoodsReceivedPass'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/StationeryStoreManager/Dashboard/Dashboard'
 import Inventory from '../Pages/StationeryStoreManager/Inventory/Inventory'
@@ -67,9 +71,13 @@ const StationeryStoreManagerRoutes = () => {
             <Route path="/stationery-store-manager/purchase-workflow" element={<PurchaseWorkflow />} />
             <Route path="/stationery-store-manager/goods-received-pass" element={<GoodsReceivedPassList />} />
             <Route path="/stationery-store-manager/goods-received-pass/view/:id" element={<ViewGoodsReceivedPass />} />
+            <Route path="/stationery-store-manager/goods-received-pass/add" element={<AddGoodsReceivedPass />} />
+            <Route path="/stationery-store-manager/goods-received-pass/edit/:id" element={<EditGoodsReceivedPass />} />
             <Route path="/stationery-store-manager/tc-noc" element={<TcNocList />} />
             <Route path="/stationery-store-manager/tc-noc/view/:id" element={<ViewTcNoc />} />
             <Route path="*" element={<Navigate to="/stationery-store-manager/dashboard" replace />} />
+            {staffCommonRoutes('/stationery-store-manager', 'stationeryStoreManager', 'Store', { leaveKey: 'stationerystoremanager' })}
+            <Route path="/stationery-store-manager/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

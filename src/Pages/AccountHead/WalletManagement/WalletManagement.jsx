@@ -112,7 +112,9 @@ const WalletManagement = () => {
                 <RechargeOptionsTab onAddMethod={() => setAddMethodModal(true)} />
             )}
 
-            <ExportModal exportModal={exportModal} setExportModal={setExportModal} />
+            <ExportModal exportModal={exportModal} setExportModal={setExportModal}
+                unavailableReason='Export is not available on this page yet.'
+            />
             <AddRechargeMethodModal isOpen={addMethodModal} onClose={() => setAddMethodModal(false)} />
             <RechargeWalletModal
                 isOpen={rechargeModal}

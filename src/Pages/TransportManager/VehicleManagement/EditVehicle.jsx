@@ -36,7 +36,7 @@ const EditVehicle = () => {
         const result = await upsertVehicle({ ...vehicle, ...values, id: vehicle.id })
         setSaving(false)
         if (result?.success === false) {
-            toast.error(result.message || 'Vehicle saved locally — API push failed.')
+            toast.error(result.message || 'Vehicle was not saved — the server did not accept it.')
             return
         }
         toast.success(result?.api ? 'Vehicle updated in campus API.' : 'Vehicle updated.')

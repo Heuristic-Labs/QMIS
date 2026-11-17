@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { Download, Trash2, Upload } from 'lucide-react'
 import { deleteFileApi, fileDownloadUrl, listFilesApi, uploadLibraryFileApi } from '../../../services/filesApi'
+import { canShowDeleteOption } from '../../../Common/CommonComponents/approvalGates'
+import { useAuth } from '../../../context/AuthContext'
 
 const KINDS = [
     { id: '', label: 'All files' },
@@ -29,6 +31,8 @@ const formatDate = (iso) => {
  * read-only and must be removed in their own module.
  */
 const FileManagement = () => {
+    const { role } = useAuth() || {}
+    const showDelete = canShowDeleteOption(role)
     const [rows, setRows] = useState([])
     const [loading, setLoading] = useState(true)
     const [search, setSearch] = useState('')
@@ -70,6 +74,7 @@ const FileManagement = () => {
     }
 
     const remove = async (row) => {
+        if (!showDelete) return
         if (!window.confirm(`Delete ${row.original_name}? This cannot be undone.`)) return
         setBusyId(row.id)
         try {
@@ -172,7 +177,7 @@ const FileManagement = () => {
                                         >
                                             <Download size={14} /> Download
                                         </a>
-                                        {row.deletable ? (
+                                        {row.deletable && showDelete ? (
                                             <button
                                                 type='button'
                                                 onClick={() => remove(row)}
@@ -181,7 +186,7 @@ const FileManagement = () => {
                                             >
                                                 <Trash2 size={14} /> Delete
                                             </button>
-                                        ) : (
+                                        ) : row.deletable ? null : (
                                             <span className='text-xs text-[#98A2B3]' title='Managed by another module'>In use</span>
                                         )}
                                     </div>

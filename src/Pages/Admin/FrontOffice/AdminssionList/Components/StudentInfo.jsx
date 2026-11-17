@@ -140,7 +140,15 @@ const StudentInfo = ({ form, onChange, missing = new Set() }) => {
             <div className='cols-span-1 md:col-span-3 lg:col-span-3'>
                 <div className='flex flex-col gap-y-2'>
                     <label className='text-base font-medium text-[#1E1E1E]'>Profile Image:</label>
-                    <ProfileUpload value={form.profileImage} onChange={(value) => update('profileImage', value)} />
+                    <ProfileUpload
+                        value={form.profileImage}
+                        resourceType='admission'
+                        serverUpload
+                        onChange={(value, fileId) => {
+                            update('profileImage', value)
+                            update('profileImageFileId', fileId ?? null)
+                        }}
+                    />
                 </div>
             </div>
         </div>

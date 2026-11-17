@@ -22,6 +22,7 @@ import {
     MAINT_SCHEDULE_KEY,
     MAINT_SCHEDULE_SEED,
 } from '../maintenanceOpsData'
+import { STORE_PRODUCT_REQUESTS_KEY } from '../../../Common/Store/RequestProductFromStore'
 
 const FACILITIES_DEPARTMENT = 'Facilities'
 
@@ -40,7 +41,11 @@ export function buildMaintenanceDashboard() {
     const schedules = getMaintRows(MAINT_SCHEDULE_KEY, MAINT_SCHEDULE_SEED)
     const checklists = getMaintRows(MAINT_CHECKLIST_KEY, MAINT_CHECKLIST_SEED)
     const materials = getMaintRows(MAINT_INVENTORY_KEY, MAINT_INVENTORY_SEED)
-    const storeRequests = getMaintRows(MAINT_REQUEST_KEY, MAINT_REQUEST_SEED)
+    // Legacy maint-requests plus Maintenance rows in the shared Store workflow.
+    const storeRequests = [
+        ...getMaintRows(MAINT_REQUEST_KEY, MAINT_REQUEST_SEED),
+        ...ensureSeed(STORE_PRODUCT_REQUESTS_KEY, []).filter((row) => row.department === 'Maintenance'),
+    ]
     const requirements = getMaintRows(MAINT_REQUIREMENT_KEY, MAINT_REQUIREMENT_SEED)
     const procurement = getMaintRows(MAINT_PROCUREMENT_KEY, MAINT_PROCUREMENT_SEED)
     const notices = getAnnouncementsForRole('maintenancemanager')
@@ -113,6 +118,7 @@ export async function hydrateMaintenanceDashboardFromApi() {
         [MAINT_REQUEST_KEY, MAINT_REQUEST_SEED],
         [MAINT_REQUIREMENT_KEY, MAINT_REQUIREMENT_SEED],
         [MAINT_PROCUREMENT_KEY, MAINT_PROCUREMENT_SEED],
+        [STORE_PRODUCT_REQUESTS_KEY, []],
     ]
     keyed.forEach(([key, seed]) => {
         if (usesCampusApiForKey(key)) tasks.push(hydrateCampusKey(key, seed))

@@ -3,8 +3,11 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
-import { Calendar, EllipsisIcon, ChevronLeft, ChevronRight, Plus, Download } from 'lucide-react'
+import { Calendar, EllipsisIcon, Plus, Download } from 'lucide-react'
 import Dropdown from '../../../../Common/CommonComponents/Dropdown'
+import ListPagination, { PageSizeSelect } from '../../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../../Common/useListPagination'
+import { filterListRows } from '../../../../Common/listFiltering'
 import ExportModal from './Components/ExportModal'
 import {
     STATUS_OPTIONS,
@@ -17,8 +20,12 @@ import {
     statusBadgeColor,
 } from './admissionEnquiryData'
 import { getAdmissionEditPath } from '../AdminssionList/admissionListData'
+import { canShowDeleteOption } from '../../../../Common/CommonComponents/approvalGates'
+import { useAuth } from '../../../../context/AuthContext'
 
 const AdmissionEnquiry = () => {
+    const { role } = useAuth() || {}
+    const showDelete = canShowDeleteOption(role)
     const navigate = useNavigate()
     const { pathname } = useLocation()
     const routeBase = getEnquiryRouteBase(pathname)
@@ -27,7 +34,6 @@ const AdmissionEnquiry = () => {
     const [exportModal, setExportModal] = useState(false)
     const [search, setSearch] = useState('')
     const [status, setStatus] = useState('')
-    const [entriesPerPage, setEntriesPerPage] = useState(10)
     const [records, setRecords] = useState([])
 
     const refresh = async () => {
@@ -40,11 +46,18 @@ const AdmissionEnquiry = () => {
     }, [])
 
     const filteredRecords = useMemo(
-        () => filterAdmissionEnquiries(records, { search, status }),
-        [records, search, status],
+        () => filterListRows(filterAdmissionEnquiries(records, { search, status }), {
+            fromDate,
+            toDate,
+            dateKeys: ['enquiryDate', 'createdDate'],
+        }),
+        [records, search, status, fromDate, toDate],
     )
 
-    const visibleRecords = filteredRecords.slice(0, entriesPerPage)
+    const pagination = useListPagination(filteredRecords, {
+        resetKey: [search, status, fromDate?.getTime(), toDate?.getTime()].join('|'),
+    })
+    const visibleRecords = pagination.rows
 
     const clearFilters = () => {
         setSearch('')
@@ -54,6 +67,7 @@ const AdmissionEnquiry = () => {
     }
 
     const handleDelete = async (id) => {
+        if (!showDelete) return
         const result = await deleteAdmissionEnquiry(id)
         if (!result.success) {
             toast.error(result.message || 'Could not delete enquiry.')
@@ -98,9 +112,6 @@ const AdmissionEnquiry = () => {
                     >
                         Clear Filters
                     </button>
-                    <select className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full md:max-w-xs sm:max-w-full'>
-                        <option value=''>From Beginning</option>
-                    </select>
                 </div>
                 <div className='grid grid-cols-1 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:mt-8 mt-2'>
                     <div className='flex flex-col gap-y-2'>
@@ -178,28 +189,21 @@ const AdmissionEnquiry = () => {
                 </div>
 
                 {filteredRecords.length === 0 ? (
-                    <div className='py-16 text-center'>
-                        <h3 className='text-lg font-semibold text-[#0C1E5B]'>No admission enquiries yet</h3>
-                        <p className='text-sm text-[#667085] mt-2 max-w-md mx-auto'>
-                            Create an enquiry to start tracking admission leads.
-                        </p>
-                    </div>
+                    records.length ? (
+                        <div className='py-16 text-center'>
+                            <h3 className='text-lg font-semibold text-[#0C1E5B]'>No records match the filters.</h3>
+                        </div>
+                    ) : (
+                        <div className='py-16 text-center'>
+                            <h3 className='text-lg font-semibold text-[#0C1E5B]'>No admission enquiries yet</h3>
+                            <p className='text-sm text-[#667085] mt-2 max-w-md mx-auto'>
+                                Create an enquiry to start tracking admission leads.
+                            </p>
+                        </div>
+                    )
                 ) : (
                     <>
-                        <div className='flex gap-x-2 items-center my-2'>
-                            <select
-                                value={entriesPerPage}
-                                onChange={(e) => setEntriesPerPage(Number(e.target.value))}
-                                className='px-2 py-1.5 bg-white text-[#515DEF] border border-[#515DEF] rounded-md'
-                            >
-                                <option value='10'>10</option>
-                                <option value='20'>20</option>
-                                <option value='30'>30</option>
-                                <option value='40'>40</option>
-                                <option value='50'>50</option>
-                            </select>
-                            <span className='text-sm font-normal text-[#515DEF]'>Entries Per Page</span>
-                        </div>
+                        <PageSizeSelect pagination={pagination} className='my-2' />
                         <div className='relative overflow-x-auto'>
                             <table className='w-full text-sm text-left rtl:text-right'>
                                 <thead className='text-xs bg-[#EDEEF5] whitespace-nowrap rounded-lg'>
@@ -252,13 +256,15 @@ const AdmissionEnquiry = () => {
                                                     >
                                                         Edit
                                                     </NavLink>
-                                                    <button
-                                                        type='button'
-                                                        onClick={() => handleDelete(record.id)}
-                                                        className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
-                                                    >
-                                                        Delete
-                                                    </button>
+                                                    {showDelete ? (
+                                                        <button
+                                                            type='button'
+                                                            onClick={() => handleDelete(record.id)}
+                                                            className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
+                                                        >
+                                                            Delete
+                                                        </button>
+                                                    ) : null}
                                                     <button
                                                         type='button'
                                                         onClick={() => handleConvertToAdmission(record)}
@@ -274,22 +280,7 @@ const AdmissionEnquiry = () => {
                             </table>
                         </div>
 
-                        <div className='flex justify-between items-center px-4 mt-4'>
-                            <p className='text-sm font-medium text-[#515DEF]'>
-                                Showing 1 to {visibleRecords.length} of {filteredRecords.length} entries
-                            </p>
-                            <div className='flex justify-center gap-x-2 flex-wrap'>
-                                <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                                    <ChevronLeft size={16} />
-                                </button>
-                                <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                                    1
-                                </button>
-                                <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                                    <ChevronRight size={16} />
-                                </button>
-                            </div>
-                        </div>
+                        <ListPagination pagination={pagination} />
                     </>
                 )}
             </div>

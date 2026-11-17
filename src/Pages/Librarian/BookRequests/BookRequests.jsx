@@ -6,6 +6,7 @@ import {
     persistCampusJsonItem,
     usesCampusApiForKey,
 } from '../../../services/campusJsonStore'
+import { filterListRows } from '../../../Common/listFiltering'
 import { getLibraryBooks, hydrateLibraryFromApi } from '../libraryData'
 
 export const BOOK_REQUESTS_KEY = 'schoolerp-library-book-requests-v1'
@@ -37,12 +38,13 @@ const BookRequests = () => {
         return () => { active = false }
     }, [])
 
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase()
-        if (!q) return rows
-        return rows.filter((row) => [row.id, row.bookTitle, row.requesterName, row.status]
-            .some((value) => String(value || '').toLowerCase().includes(q)))
-    }, [rows, search])
+    const filtered = useMemo(
+        () => filterListRows(rows, {
+            search,
+            searchKeys: ['id', 'bookTitle', 'requesterName', 'status'],
+        }),
+        [rows, search],
+    )
 
     const submit = async (event) => {
         event.preventDefault()
@@ -57,7 +59,6 @@ const BookRequests = () => {
         }
         setSaving(true)
         try {
-            const current = ensureCampusSeed(BOOK_REQUESTS_KEY, [])
             const record = {
                 id: `LBR-${Date.now()}`,
                 bookId: book.id,
@@ -70,12 +71,9 @@ const BookRequests = () => {
             }
             const result = await persistCampusJsonItem(BOOK_REQUESTS_KEY, record)
             if (result?.success === false) {
-                try {
-                    localStorage.setItem(BOOK_REQUESTS_KEY, JSON.stringify([record, ...current]))
-                } catch {
-                    toast.error(result.message || 'Could not save book request.')
-                    return
-                }
+                // Keep the form filled so the librarian can retry; nothing is saved in the browser.
+                toast.error(result.message || 'Could not save book request.')
+                return
             }
             refresh()
             setBookId('')
@@ -91,16 +89,8 @@ const BookRequests = () => {
         const next = { ...row, status, decidedAt: new Date().toISOString() }
         const result = await persistCampusJsonItem(BOOK_REQUESTS_KEY, next)
         if (result?.success === false) {
-            const current = ensureCampusSeed(BOOK_REQUESTS_KEY, [])
-            try {
-                localStorage.setItem(
-                    BOOK_REQUESTS_KEY,
-                    JSON.stringify(current.map((item) => (item.id === row.id ? next : item))),
-                )
-            } catch {
-                toast.error(result.message || 'Could not update request.')
-                return
-            }
+            toast.error(result.message || 'Could not update request.')
+            return
         }
         refresh()
         toast.success(`Request marked ${status}.`)

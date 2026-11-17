@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
+import { toast } from 'react-toastify'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar, ChevronLeft, ChevronRight, EllipsisIcon, Plus, Download } from 'lucide-react'
@@ -13,6 +14,7 @@ import { useEditRequestFlow } from '../../../Common/CommonComponents/useEditRequ
 import { canUseAcademicsApi } from '../../../services/academicsApi'
 import {
     EXTRA_CLASSES_UPDATED_EVENT,
+    deleteExtraClass,
     getExtraClasses,
     hydrateExtraClassesFromApi,
     SUBJECTS,
@@ -32,11 +34,36 @@ const ExtraClass = ({
     const [exportModal, setExportModal] = useState(false)
     const { editRequestModal, setEditRequestModal, requestEdit, confirmEditRequest } = useEditRequestFlow()
     const [deleteRequestModal, setDeleteRequestModal] = useState(false)
+    const [pendingDelete, setPendingDelete] = useState(null)
+    const [deleting, setDeleting] = useState(false)
     const { role } = useAuth()
     const showDelete = canShowDeleteOption(role)
     const [rows, setRows] = useState([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
+
+    const requestDelete = (record) => {
+        if (!showDelete || !record) return
+        setPendingDelete(record)
+        setDeleteRequestModal(true)
+    }
+
+    const confirmDelete = async () => {
+        const target = pendingDelete
+        setDeleteRequestModal(false)
+        if (!target || deleting) return
+        setDeleting(true)
+        try {
+            await deleteExtraClass(target.id)
+            toast.success(`Extended class ${target.extraClassId || target.id} deleted.`)
+        } catch (err) {
+            toast.error(err?.message || 'Could not delete extended class.')
+        } finally {
+            setPendingDelete(null)
+            setDeleting(false)
+            setRows(getExtraClasses())
+        }
+    }
 
     useEffect(() => {
         let cancelled = false
@@ -223,9 +250,16 @@ const ExtraClass = ({
                                             >
                                                 Edit
                                             </button>
-                                            <button type='button' onClick={() => { if (showDelete) setDeleteRequestModal(true) }} className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'>
-                                                Delete
-                                            </button>
+                                            {showDelete ? (
+                                                <button
+                                                    type='button'
+                                                    disabled={deleting || Boolean(error)}
+                                                    onClick={() => requestDelete(record)}
+                                                    className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer disabled:opacity-50'
+                                                >
+                                                    Delete
+                                                </button>
+                                            ) : null}
                                         </Dropdown>
                                     </td>
                                 </tr>
@@ -269,7 +303,16 @@ const ExtraClass = ({
                 setEditRequestModal={setEditRequestModal}
                 onConfirm={confirmEditRequest}
             />
-            <DeleteRequestModal deleteRequestModal={deleteRequestModal} setDeleteRequestModal={setDeleteRequestModal} />
+            <DeleteRequestModal
+                deleteRequestModal={deleteRequestModal}
+                setDeleteRequestModal={(open) => {
+                    setDeleteRequestModal(open)
+                    if (!open && !deleting) setPendingDelete(null)
+                }}
+                onConfirm={confirmDelete}
+                title={pendingDelete ? `Delete extended class ${pendingDelete.extraClassId || pendingDelete.id}?` : undefined}
+                confirmLabel='Delete'
+            />
         </section>
     )
 }

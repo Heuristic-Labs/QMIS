@@ -4,7 +4,6 @@ import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar } from 'lucide-react'
 import {
-    STATUS_OPTIONS,
     getEnrolledStudentSelectOptions,
     mapStudentForGatePass,
     parseGatePassDate,
@@ -242,18 +241,15 @@ const StudentGatePassForm = ({ formData, onChange, errors = {} }) => {
                 <label htmlFor='status' className='text-base font-medium text-[#1E1E1E]'>
                     Status:
                 </label>
-                <select
+                <input
+                    type='text'
                     id='status'
-                    value={formData.status}
-                    onChange={(e) => updateField('status', e.target.value)}
+                    value={formData.status || 'Pending'}
+                    readOnly
+                    disabled
                     className={inputClass}
-                >
-                    {STATUS_OPTIONS.map((status) => (
-                        <option key={status} value={status}>
-                            {status}
-                        </option>
-                    ))}
-                </select>
+                />
+                <p className='text-xs text-[#667085]'>Set by the Principal&apos;s approval decision.</p>
                 {errors.status && <p className='text-xs text-[#FF0000]'>{errors.status}</p>}
             </div>
         </div>

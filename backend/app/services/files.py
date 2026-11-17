@@ -131,6 +131,16 @@ def _can_download_orphan_file(db: Session, actor: User, row: FileAsset) -> bool:
     """Generic uploads are not campus-wide; only the uploader or elevated staff may read them."""
     if row.uploaded_by == actor.id:
         return True
+    from app.services.campus_audit_collections import can_download_audit_file, is_audit_resource
+
+    if is_audit_resource(row.resource_type):
+        # Audit evidence follows the audit stream readers (Process and Quality stay separate).
+        return can_download_audit_file(db, actor, row.resource_type)
+    from app.services import attachments
+
+    if attachments.is_linked_resource(row.resource_type):
+        # Task / ticket attachments follow that record's visibility, not campus-wide staff permissions.
+        return attachments.can_download(db, actor, row)
     from app.deps import permission_codes_for
 
     codes = set(permission_codes_for(db, actor))

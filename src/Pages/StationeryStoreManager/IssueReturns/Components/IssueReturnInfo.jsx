@@ -175,6 +175,27 @@ export const IssueReturnInfo = ({ value, onChange }) => {
                 </div>
             )}
 
+            {activityType === 'Receiving' && (
+                <div>
+                    <h3 className='text-base font-semibold text-[#1E1E1E] mb-4'>Receiving Details</h3>
+                    <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'>
+                        <div className='flex flex-col gap-y-2'>
+                            <label className='text-base font-medium text-[#1E1E1E]'>Against Given Entry</label>
+                            <input
+                                type='text'
+                                value={value?.originalIssueRef || ''}
+                                onChange={(e) => patch({ originalIssueRef: e.target.value })}
+                                placeholder='Given entry ID (optional)'
+                                className={inputClass}
+                            />
+                            <p className='text-xs text-[#667085]'>
+                                When set, the quantity is checked against what was given and the outstanding balance is tracked. Partial receiving is allowed.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {activityType === 'Return' && (
                 <div>
                     <h3 className='text-base font-semibold text-[#1E1E1E] mb-4'>Return Details</h3>

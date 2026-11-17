@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Plus, Download } from 'lucide-react'
 import ExportModal from '../../../../Common/CommonComponents/ExportModal'
+import { filterListRows } from '../../../../Common/listFiltering'
 import {
     getLibraryBooks,
     hydrateLibraryFromApi,
@@ -18,11 +19,9 @@ const BookList = () => {
         hydrateLibraryFromApi().finally(() => setRows(getLibraryBooks()))
     }, [])
 
-    const filtered = rows.filter((row) => {
-        if (!search.trim()) return true
-        const q = search.toLowerCase()
-        return [row.title, row.author, row.isbn, row.category, row.id]
-            .some((value) => String(value || '').toLowerCase().includes(q))
+    const filtered = filterListRows(rows, {
+        search,
+        searchKeys: ['title', 'author', 'isbn', 'category', 'id'],
     })
 
     const seedIfEmpty = () => {

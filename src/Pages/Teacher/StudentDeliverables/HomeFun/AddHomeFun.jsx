@@ -6,9 +6,13 @@ import { addHomeFunItem } from './homeFunData'
 const AddHomeFun = ({ routeBase = '/teacher/student-deliverables/home-fun' }) => {
     const navigate = useNavigate()
 
-    const handleSave = (values) => {
-        addHomeFunItem(values)
-        navigate(routeBase)
+    const handleSave = async (values) => {
+        try {
+            await addHomeFunItem(values)
+            navigate(routeBase)
+        } catch (error) {
+            window.alert(error?.message || 'Could not save Home Fun.')
+        }
     }
 
     return (

@@ -1,4 +1,6 @@
 import React from 'react'
+import TcRequestApprovalList from '../Pages/Admin/TcRequest/TcRequestApprovalList'
+import ViewTcRequestApproval from '../Pages/Admin/TcRequest/ViewTcRequestApproval'
 import { Navigate, Route, Routes as ReactRoutes } from 'react-router-dom'
 import Dashboard from '../Pages/SuperAdmin/Dashboard/Dashboard'
 import AnnouncementList from '../Pages/SuperAdmin/Announcement/AnnouncementList'
@@ -134,6 +136,8 @@ const SuperAdminRoutes = () => {
             <Route path="/super-admin/activity-logs/view/:id" element={<ViewActivityLog />} />
 
             <Route path="*" element={<Navigate to="/super-admin/dashboard" replace />} />
+            <Route path='/super-admin/tc-request-approval' element={<TcRequestApprovalList basePath='/super-admin/tc-request-approval' />} />
+            <Route path='/super-admin/tc-request-approval/view/:id' element={<ViewTcRequestApproval listPath='/super-admin/tc-request-approval' />} />
         </ReactRoutes>
     )
 }

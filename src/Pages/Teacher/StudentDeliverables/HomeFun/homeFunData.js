@@ -3,6 +3,11 @@ import {
     createAcademicsCollectionStore,
     nextPrefixedId,
 } from '../../../../services/academicsCollectionStore'
+import {
+    canUseAcademicFileUploads,
+    primaryAttachmentMeta,
+    uploadAcademicAttachments,
+} from '../../../../services/academicAttachments'
 import { getStudentsList } from '../../../../Common/StudentDatabase/studentDatabaseData'
 import {
     classKeysMatch,
@@ -55,6 +60,7 @@ const normalizeRecord = (raw) => {
         dueDate: String(raw?.dueDate || '').trim(),
         totalMarks: raw?.totalMarks != null && raw?.totalMarks !== '' ? String(raw.totalMarks) : '',
         attachment: String(raw?.attachment || raw?.fileName || '').trim() || '—',
+        fileId: raw?.fileId || null,
         totalStudents: Number(raw?.totalStudents) || 0,
         submittedStudents: Number(raw?.submittedStudents) || 0,
         pendingStudents: Number(raw?.pendingStudents) || 0,
@@ -225,15 +231,35 @@ export const addHomeFunItem = async (item, meta = {}) => {
     await store.ensureHydrated()
     const list = getHomeFunItems()
     const id = nextPrefixedId(list, 'HF', 1001)
+    const pendingFiles = Array.isArray(item?.pendingFiles) ? item.pendingFiles : []
+    const { pendingFiles: _ignored, ...values } = item || {}
     const record = normalizeRecord({
         status: 'Active',
-        ...item,
+        ...values,
         id,
         assignmentId: id,
         createdBy: meta.createdBy || '',
         createdAt: new Date().toISOString(),
     })
     await saveHomeFunItems([record, ...list])
+    if (canUseAcademicFileUploads() && pendingFiles.length) {
+        const { assets, failures } = await uploadAcademicAttachments('home-fun', record.id, pendingFiles)
+        if (failures.length) {
+            const detail = failures.map((row) => `${row.fileName}: ${row.message}`).join('; ')
+            throw new Error(`Home Fun was saved, but the attachment did not upload. ${detail}`)
+        }
+        const metaFields = primaryAttachmentMeta(assets)
+        if (metaFields.fileId) {
+            const updated = normalizeRecord({
+                ...record,
+                attachment: metaFields.fileName,
+                fileId: metaFields.fileId,
+            })
+            const current = getHomeFunItems().filter((row) => row.id !== record.id)
+            await saveHomeFunItems([updated, ...current])
+            return updated
+        }
+    }
     return record
 }
 

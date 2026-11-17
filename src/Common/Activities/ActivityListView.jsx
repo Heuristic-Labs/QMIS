@@ -10,6 +10,7 @@ import {
     MD_APPROVAL_STATUS,
     approveActivityViaApi,
     deleteActivity,
+    deleteActivityViaApi,
     getActivitiesByType,
     hydrateActivitiesFromApi,
     getPersonInCharge,
@@ -18,6 +19,7 @@ import {
 } from './activitiesData'
 import { getActivityConfig, getActivityRoutes, getActivityEditPath, getActivityViewPath } from './activityConfigs'
 import { canUseActivitiesApi } from '../../services/activitiesApi'
+import { canShowDeleteOption } from '../CommonComponents/approvalGates'
 import { getClassDisplayLabel, getClassSelectOptions } from '../RBAC/academicsCatalogData'
 import {
     getFeeActivitiesVisibleInModule,
@@ -28,6 +30,7 @@ export default function ActivityListView({ roleKey, activityType }) {
     const location = useLocation()
     const config = getActivityConfig(activityType)
     const routes = getActivityRoutes(activityType, roleKey)
+    const showDelete = canShowDeleteOption(roleKey)
     const [fromDate, setFromDate] = useState(null)
     const [toDate, setToDate] = useState(null)
     const [exportModal, setExportModal] = useState(false)
@@ -92,11 +95,20 @@ export default function ActivityListView({ roleKey, activityType }) {
         })
     }, [activities, search, statusFilter, classFilter])
 
-    const handleDelete = (activity) => {
+    const handleDelete = async (activity) => {
+        if (!showDelete) return
         if (!window.confirm(`Delete "${activity.eventName}"? This cannot be undone.`)) return
-        deleteActivity(activity.id)
-        setRefreshKey((value) => value + 1)
-        toast.success('Activity deleted.')
+        try {
+            if (canUseActivitiesApi()) {
+                await deleteActivityViaApi(activity.id)
+            } else {
+                deleteActivity(activity.id)
+            }
+            setRefreshKey((value) => value + 1)
+            toast.success('Activity deleted.')
+        } catch (caught) {
+            toast.error(caught?.message || 'Activity could not be deleted.')
+        }
     }
 
     const handleApproval = async (activity, status) => {
@@ -352,13 +364,15 @@ export default function ActivityListView({ roleKey, activityType }) {
                                                         >
                                                             Edit
                                                         </NavLink>
-                                                        <button
-                                                            type='button'
-                                                            onClick={() => handleDelete(activity)}
-                                                            className='w-full text-left p-2 text-[#F44336] hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
-                                                        >
-                                                            Delete
-                                                        </button>
+                                                        {showDelete ? (
+                                                            <button
+                                                                type='button'
+                                                                onClick={() => handleDelete(activity)}
+                                                                className='w-full text-left p-2 text-[#F44336] hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
+                                                            >
+                                                                Delete
+                                                            </button>
+                                                        ) : null}
                                                     </>
                                                 )}
                                             </Dropdown>

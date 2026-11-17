@@ -1,4 +1,5 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/Principal/Dashboard/Dashboard'
 import { TaskManagementRoutes } from '../Common/TaskManagement/TaskManagementRoutes'
@@ -165,6 +166,7 @@ const PrincipalRoutes = () => {
             <Route path="/principal/class/extra-class/edit/:id" element={<AddExtraClass listPath="/principal/class/extra-class" />} />
             <Route path="/principal/class/extra-class/view/:id" element={<ViewExtraClass listPath="/principal/class/extra-class" />} />
             <Route path="*" element={<Navigate to="/principal/dashboard" replace />} />
+            <Route path="/principal/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

@@ -10,12 +10,14 @@ import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ClassTimeTableModal from './Components/ClassTimeTableModal'
 import { useAuth } from '../../../context/AuthContext'
+import { canUseAcademicsApi } from '../../../services/academicsApi'
 import {
     CLASS_TIMETABLES_UPDATED_EVENT,
     approvalStatusColor,
     getClassSectionLabel,
     decideClassTimetableApproval,
     decideTimetableChangeRequest,
+    deleteClassTimetable,
     getClassTimetables,
     getGradeOptions,
     getSectionOptions,
@@ -59,6 +61,8 @@ const ClassTimetableList = () => {
     const [changes, setChanges] = useState(() => getTimetableChangeRequests())
     const [rejectReason, setRejectReason] = useState('')
     const [deleteRequestModal, setDeleteRequestModal] = useState(false)
+    const [pendingDelete, setPendingDelete] = useState(null)
+    const [deleting, setDeleting] = useState(false)
     const [exportModal, setExportModal] = useState(false)
     const [selectedRecord, setSelectedRecord] = useState(null)
     const [search, setSearch] = useState('')
@@ -153,8 +157,38 @@ const ClassTimetableList = () => {
         toast.success(approved ? 'Class timetable approved.' : 'Class timetable denied.')
     }
 
+    const canDeleteTimetables = showDelete && !isCoordinator && !isTeacher
+
+    const requestDelete = (record) => {
+        if (!canDeleteTimetables || !record) return
+        setPendingDelete(record)
+        setDeleteRequestModal(true)
+    }
+
+    const confirmDelete = async () => {
+        const target = pendingDelete
+        setDeleteRequestModal(false)
+        if (!target || deleting) return
+        setDeleting(true)
+        try {
+            const result = await deleteClassTimetable(target.id)
+            if (!result.success) {
+                toast.error((result.errors && result.errors[0]) || 'Could not delete the class timetable.')
+                return
+            }
+            if (selectedRecord?.id === target.id) setSelectedRecord(null)
+            toast.success(`Class timetable ${target.id} deleted.`)
+        } finally {
+            setPendingDelete(null)
+            setDeleting(false)
+            refresh()
+        }
+    }
+
     const scopedRecords = useMemo(() => {
         if (!isTeacher && !isCoordinator) return records
+        // The API already limits teachers (allocation / class teacher / own) and coordinators (grade band).
+        if (canUseAcademicsApi()) return records
         const myName = String(teacherScope.profile?.name || sessionName || '').trim().toLowerCase()
         const allowedClassSections = new Set(
             (teacherScope.classSections || []).map((item) =>
@@ -532,6 +566,16 @@ const ClassTimetableList = () => {
                                                                 Edit
                                                             </button>
                                                         ) : null}
+                                                        {canDeleteTimetables ? (
+                                                            <button
+                                                                type='button'
+                                                                disabled={deleting || hydrateStatus === 'loading' || hydrateStatus === 'error'}
+                                                                onClick={() => requestDelete(record)}
+                                                                className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer disabled:opacity-50'
+                                                            >
+                                                                Delete
+                                                            </button>
+                                                        ) : null}
                                                     </Dropdown>
                                                 </div>
                                             </td>
@@ -599,11 +643,12 @@ const ClassTimetableList = () => {
                                                             Edit
                                                         </button>
                                                     ) : null}
-                                                    {showDelete && !isCoordinator && !isTeacher ? (
+                                                    {canDeleteTimetables ? (
                                                         <button
                                                             type='button'
-                                                            onClick={() => setDeleteRequestModal(true)}
-                                                            className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
+                                                            disabled={deleting || hydrateStatus === 'loading' || hydrateStatus === 'error'}
+                                                            onClick={() => requestDelete(record)}
+                                                            className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer disabled:opacity-50'
                                                         >
                                                             Delete
                                                         </button>
@@ -648,7 +693,17 @@ const ClassTimetableList = () => {
                 </div>
             </div>
 
-            <DeleteRequestModal deleteRequestModal={deleteRequestModal} setDeleteRequestModal={setDeleteRequestModal} />
+            <DeleteRequestModal
+                deleteRequestModal={deleteRequestModal}
+                setDeleteRequestModal={(open) => {
+                    setDeleteRequestModal(open)
+                    if (!open && !deleting) setPendingDelete(null)
+                }}
+                onConfirm={confirmDelete}
+                title={pendingDelete ? `Delete class timetable ${pendingDelete.id}?` : undefined}
+                message='This removes the timetable for every class it covers. The deletion is recorded in the audit log.'
+                confirmLabel='Delete'
+            />
             <ExportModal
                 exportModal={exportModal}
                 setExportModal={setExportModal}

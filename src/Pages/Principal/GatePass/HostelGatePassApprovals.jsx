@@ -4,33 +4,55 @@ import {
     decideHostelGatePassApproval,
     filterHostelGatePasses,
     formatOutTimeForDisplay,
+    getHostelApprovalStatus,
     getHostelGatePasses,
     getHostelPrincipalApproval,
     hydrateHostelGatePassesFromApi,
     approvalStatusColor,
 } from '../../FrontOffice/HostelGatePass/hostelGatePassData'
+import { frontOfficeApiOn } from '../../FrontOffice/frontOfficeStore'
 
 /**
  * Principal approval inbox for hostel leave / outing gate passes.
  * Parent OR Principal approval is sufficient; Warden is not required (#45).
  */
 const HostelGatePassApprovals = () => {
-    const [records, setRecords] = useState(() => getHostelGatePasses())
+    const [records, setRecords] = useState(() => (frontOfficeApiOn() ? [] : getHostelGatePasses()))
+    const [loading, setLoading] = useState(() => frontOfficeApiOn())
+    const [loadError, setLoadError] = useState('')
     const [search, setSearch] = useState('')
     const [busyId, setBusyId] = useState('')
 
-    const refresh = async () => {
-        await hydrateHostelGatePassesFromApi().catch(() => null)
-        setRecords(getHostelGatePasses())
-    }
+    const loadFromApi = (isActive = () => true) =>
+        hydrateHostelGatePassesFromApi()
+            .then(() => {
+                if (!isActive()) return
+                setRecords(getHostelGatePasses())
+                setLoadError('')
+            })
+            .catch((error) => {
+                if (!isActive()) return
+                setRecords([])
+                setLoadError(error?.message || 'Could not load hostel gate passes.')
+            })
+            .finally(() => {
+                if (isActive()) setLoading(false)
+            })
+
+    const refresh = () => (frontOfficeApiOn() ? loadFromApi() : setRecords(getHostelGatePasses()))
 
     useEffect(() => {
-        refresh()
+        if (!frontOfficeApiOn()) return undefined
+        let active = true
+        loadFromApi(() => active)
+        return () => {
+            active = false
+        }
     }, [])
 
     const pending = useMemo(() => {
         const filtered = filterHostelGatePasses(records, { search })
-        return filtered.filter((row) => getHostelPrincipalApproval(row) === 'Pending')
+        return filtered.filter((row) => getHostelApprovalStatus(row) === 'Pending')
     }, [records, search])
 
     const decide = async (id, status) => {
@@ -84,7 +106,19 @@ const HostelGatePassApprovals = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {pending.length === 0 ? (
+                            {loading ? (
+                                <tr>
+                                    <td colSpan={8} className='px-2 py-8 text-center text-[#667085]'>
+                                        Loading hostel outing requests…
+                                    </td>
+                                </tr>
+                            ) : loadError ? (
+                                <tr>
+                                    <td colSpan={8} className='px-2 py-8 text-center text-[#B42318]'>
+                                        {loadError}
+                                    </td>
+                                </tr>
+                            ) : pending.length === 0 ? (
                                 <tr>
                                     <td colSpan={8} className='px-2 py-8 text-center text-[#667085]'>
                                         No pending hostel outing approvals.

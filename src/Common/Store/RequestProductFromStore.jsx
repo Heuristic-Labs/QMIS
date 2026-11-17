@@ -1,12 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import {
     ensureCampusSeed,
+    getCampusLoadState,
     hydrateCampusKey,
     persistCampusJsonItem,
     usesCampusApiForKey,
 } from '../../services/campusJsonStore'
+import { createStationeryRequestApi } from '../../services/opsApi'
 import { nextSerial } from '../demoDomain/storage'
+
+const newSubmissionKey = () =>
+    (globalThis.crypto?.randomUUID?.() || `sub-${Date.now()}-${Math.random().toString(36).slice(2)}`)
 
 export const STORE_PRODUCT_REQUESTS_KEY = 'schoolerp-stationery-requests-v1'
 
@@ -29,8 +34,16 @@ export default function RequestProductFromStore({
     const [remarks, setRemarks] = useState('')
     const [search, setSearch] = useState('')
     const [saving, setSaving] = useState(false)
+    const savingRef = useRef(false)
+    // One key per filled form: a double click or retry after a timeout cannot create a second request.
+    const [submissionKey, setSubmissionKey] = useState(newSubmissionKey)
+    const [loadState, setLoadState] = useState(() => getCampusLoadState(STORE_PRODUCT_REQUESTS_KEY))
+    const apiMode = usesCampusApiForKey(STORE_PRODUCT_REQUESTS_KEY)
 
-    const refresh = () => setRows(ensureCampusSeed(STORE_PRODUCT_REQUESTS_KEY, []))
+    const refresh = () => {
+        setRows(ensureCampusSeed(STORE_PRODUCT_REQUESTS_KEY, []))
+        setLoadState(getCampusLoadState(STORE_PRODUCT_REQUESTS_KEY))
+    }
 
     useEffect(() => {
         let active = true
@@ -42,6 +55,9 @@ export default function RequestProductFromStore({
         })
         return () => { active = false }
     }, [])
+
+    const loading = loadState.api && (loadState.status === 'idle' || loadState.status === 'loading')
+    const loadFailed = loadState.api && loadState.status === 'failed'
 
     const mine = useMemo(() => {
         const q = search.trim().toLowerCase()
@@ -58,7 +74,8 @@ export default function RequestProductFromStore({
 
     const submit = async (event) => {
         event.preventDefault()
-        if (readOnly) return
+        // A second click can arrive before the disabled button re-renders.
+        if (readOnly || savingRef.current) return
         if (!item.trim()) {
             toast.error('Item is required.')
             return
@@ -68,47 +85,59 @@ export default function RequestProductFromStore({
             toast.error('Quantity must be a positive number.')
             return
         }
+        savingRef.current = true
         setSaving(true)
         try {
-            const current = ensureCampusSeed(STORE_PRODUCT_REQUESTS_KEY, [])
-            const requestId = nextSerial('REQ-ST-', current, 'requestId')
-            const record = {
-                id: requestId,
-                requestId,
+            const draft = {
                 requestType: 'Product Request',
                 title: item.trim(),
                 item: item.trim(),
                 quantity: qty,
-                quantityRequested: qty,
                 amount: '',
                 vendor: '',
                 submittedDate: new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
-                currentStage: 'Store Officer',
-                status: 'Pending',
                 priority: 'Medium',
                 description: remarks.trim() || `Product request from ${department}`,
                 requestedBy,
-                department,
                 sentTo: 'Store Officer',
                 lineItems: [{ item: item.trim(), quantity: qty, estimatedCost: '' }],
-                createdAt: new Date().toISOString(),
             }
-            const result = await persistCampusJsonItem(STORE_PRODUCT_REQUESTS_KEY, record)
-            if (result?.success === false) {
-                // Offline fallback
-                try {
-                    localStorage.setItem(STORE_PRODUCT_REQUESTS_KEY, JSON.stringify([record, ...current]))
-                } catch {
+            if (apiMode) {
+                // Server assigns the request number, department and requester; status always starts Pending.
+                const saved = await createStationeryRequestApi({ ...draft, clientRequestId: submissionKey })
+                await hydrateCampusKey(STORE_PRODUCT_REQUESTS_KEY, [])
+                refresh()
+                toast.success(saved?.requestId ? `Product request ${saved.requestId} sent to Store.` : 'Product request sent to Store.')
+            } else {
+                // Offline demo mode only: browser copy, clearly not a server record.
+                const current = ensureCampusSeed(STORE_PRODUCT_REQUESTS_KEY, [])
+                const requestId = nextSerial('REQ-ST-', current, 'requestId')
+                const result = await persistCampusJsonItem(STORE_PRODUCT_REQUESTS_KEY, {
+                    ...draft,
+                    id: requestId,
+                    requestId,
+                    department,
+                    status: 'Pending',
+                    currentStage: 'Store Officer',
+                    quantityRequested: qty,
+                    createdAt: new Date().toISOString(),
+                })
+                if (result?.success === false) {
                     toast.error(result.message || 'Could not save request.')
                     return
                 }
+                refresh()
+                toast.success('Product request saved in this browser (offline demo mode).')
             }
-            refresh()
             setItem('')
             setQuantity('1')
             setRemarks('')
-            toast.success('Product request sent to Store.')
+            setSubmissionKey(newSubmissionKey())
+        } catch (error) {
+            // Form values are kept so the user can retry with the same submission key.
+            toast.error(error?.message || 'Could not send the request to Store.')
         } finally {
+            savingRef.current = false
             setSaving(false)
         }
     }
@@ -138,7 +167,7 @@ export default function RequestProductFromStore({
                         />
                         <button
                             type='submit'
-                            disabled={saving}
+                            disabled={saving || loading || loadFailed}
                             className='bg-[#515DEF] text-white rounded-md text-sm cursor-pointer disabled:opacity-50'
                         >
                             {saving ? 'Sending…' : 'Request from Store'}
@@ -174,12 +203,20 @@ export default function RequestProductFromStore({
                         </tr>
                     </thead>
                     <tbody>
-                        {mine.length === 0 && (
+                        {loading && (
+                            <tr><td colSpan={6} className='px-2 py-6 text-center text-[#667085]'>Loading requests…</td></tr>
+                        )}
+                        {loadFailed && (
+                            <tr><td colSpan={6} className='px-2 py-6 text-center text-[#B42318]'>
+                                Could not load store requests from the server{loadState.error ? `: ${loadState.error}` : ''}. Refresh to try again.
+                            </td></tr>
+                        )}
+                        {!loading && !loadFailed && mine.length === 0 && (
                             <tr>
                                 <td colSpan={6} className='px-2 py-6 text-center text-[#667085]'>No store product requests yet.</td>
                             </tr>
                         )}
-                        {mine.map((row) => (
+                        {!loading && !loadFailed && mine.map((row) => (
                             <tr key={row.requestId || row.id} className='border-b border-[#f2f4f7]'>
                                 <td className='px-2 py-3'>{row.requestId || row.id}</td>
                                 <td className='px-2 py-3'>{row.item || row.title}</td>

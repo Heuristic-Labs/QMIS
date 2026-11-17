@@ -7,8 +7,12 @@ const AddStudyMaterial = ({ routeBase = DEFAULT_ROUTE_BASE }) => {
     const navigate = useNavigate()
 
     const handleSave = async (values) => {
-        await addStudyMaterial(values)
-        navigate(routeBase)
+        try {
+            await addStudyMaterial(values)
+            navigate(routeBase)
+        } catch (error) {
+            window.alert(error?.message || 'Could not save study material.')
+        }
     }
 
     return (

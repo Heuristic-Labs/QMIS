@@ -5,6 +5,7 @@ import {
     saveCampusJson,
     usesCampusApiForKey,
 } from '../../services/campusJsonStore'
+import { issueLibraryBookApi, returnLibraryBookApi } from '../../services/opsApi'
 
 export const BOOKS_KEY = 'schoolerp-library-books-v1'
 export const ISSUES_KEY = 'schoolerp-library-issues-v1'
@@ -116,13 +117,25 @@ export const hydrateLibraryFromApi = async () => {
     return true
 }
 
+/** Re-read all three collections after a server-side issue/return so books, members and loans agree. */
+const refreshLibraryFromApi = () => hydrateLibraryFromApi()
+
 const borrowLimitForRole = (role) => {
     const value = String(role || '').toLowerCase()
     if (value.includes('student')) return 1
     return 5 // Staff / Teacher
 }
 
-export const issueLibraryBook = ({ bookId, memberId, memberName, memberRole, issueDate, dueDate }) => {
+export const issueLibraryBook = async ({ bookId, memberId, memberName, memberRole, issueDate, dueDate, clientRequestId }) => {
+    if (usesCampusApiForKey(ISSUES_KEY)) {
+        try {
+            const issue = await issueLibraryBookApi({ bookId, memberId, issueDate, dueDate, clientRequestId })
+            await refreshLibraryFromApi()
+            return { success: true, issue }
+        } catch (error) {
+            return { success: false, message: error?.message || 'The issue could not be saved.' }
+        }
+    }
     const books = getLibraryBooks()
     const book = books.find((row) => row.id === bookId)
     if (!book) return { success: false, message: 'Choose a book from the catalogue.' }
@@ -173,7 +186,16 @@ export const issueLibraryBook = ({ bookId, memberId, memberName, memberRole, iss
     return { success: true, issue }
 }
 
-export const returnLibraryBook = (issueId) => {
+export const returnLibraryBook = async (issueId) => {
+    if (usesCampusApiForKey(ISSUES_KEY)) {
+        try {
+            await returnLibraryBookApi(issueId)
+            await refreshLibraryFromApi()
+            return { success: true }
+        } catch (error) {
+            return { success: false, message: error?.message || 'The return could not be saved.' }
+        }
+    }
     const issues = getLibraryIssues()
     const issue = issues.find((row) => row.id === issueId)
     if (!issue || issue.status === 'Returned') return { success: false, message: 'That issue is already closed.' }

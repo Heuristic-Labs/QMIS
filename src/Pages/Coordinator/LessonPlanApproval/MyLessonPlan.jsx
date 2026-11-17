@@ -267,7 +267,9 @@ const MyLessonPlan = () => {
                 </div>
             </div>
 
-            <ExportModal exportModal={exportModal} setExportModal={setExportModal} exportDescription={exportDescription} />
+            <ExportModal exportModal={exportModal} setExportModal={setExportModal} exportDescription={exportDescription}
+                unavailableReason='Export is not available on this page yet.'
+            />
             <MarkAsDoneConfirmModal
                 open={Boolean(confirmPlan)}
                 plan={confirmPlan}

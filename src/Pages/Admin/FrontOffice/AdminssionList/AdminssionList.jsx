@@ -3,9 +3,12 @@ import { NavLink, useLocation } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
-import { Calendar, ChevronLeft, ChevronRight, Download, EllipsisIcon, Plus } from 'lucide-react'
+import { Calendar, Download, EllipsisIcon, Plus } from 'lucide-react'
 import Dropdown from '../../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../../Common/CommonComponents/ExportModal'
+import ListPagination, { PageSizeSelect } from '../../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../../Common/useListPagination'
+import { filterListRows } from '../../../../Common/listFiltering'
 import EditRequestModal from '../../../../Common/CommonComponents/EditRequestModal'
 import {
     admissionFinanceBlockReason,
@@ -19,8 +22,12 @@ import {
     getStudentDisplayName,
 } from './admissionListData'
 import { getAddAdmissionPath, isAdminFrontOfficePath } from '../AdmissionEnquiry/admissionEnquiryData'
+import { canShowDeleteOption } from '../../../../Common/CommonComponents/approvalGates'
+import { useAuth } from '../../../../context/AuthContext'
 
 const AdminssionList = () => {
+    const { role } = useAuth() || {}
+    const showDelete = canShowDeleteOption(role)
     const { pathname } = useLocation()
     const isAdminView = isAdminFrontOfficePath(pathname)
     const addAdmissionPath = getAddAdmissionPath(pathname)
@@ -29,7 +36,7 @@ const AdminssionList = () => {
     const [exportModal, setExportModal] = useState(false)
     const [editRequestModal, setEditRequestModal] = useState(false)
     const [search, setSearch] = useState('')
-    const [entriesPerPage, setEntriesPerPage] = useState(10)
+    const [status, setStatus] = useState('')
     const [records, setRecords] = useState([])
 
     const refresh = async () => {
@@ -41,20 +48,35 @@ const AdminssionList = () => {
         refresh()
     }, [])
 
-    const filteredRecords = useMemo(
-        () => filterAdmissions(records, { search }),
-        [records, search],
+    const statusOptions = useMemo(
+        () => [...new Set(records.map((record) => record.status).filter(Boolean))].sort(),
+        [records],
     )
 
-    const visibleRecords = filteredRecords.slice(0, entriesPerPage)
+    const filteredRecords = useMemo(
+        () => filterListRows(filterAdmissions(records, { search }), {
+            equals: { status },
+            fromDate,
+            toDate,
+            dateKeys: ['createdDate', 'admissionDate'],
+        }),
+        [records, search, status, fromDate, toDate],
+    )
+
+    const pagination = useListPagination(filteredRecords, {
+        resetKey: [search, status, fromDate?.getTime(), toDate?.getTime()].join('|'),
+    })
+    const visibleRecords = pagination.rows
 
     const clearFilters = () => {
         setSearch('')
+        setStatus('')
         setFromDate(null)
         setToDate(null)
     }
 
     const handleDelete = async (id) => {
+        if (!showDelete) return
         const result = await deleteAdmission(id)
         if (!result.success) {
             toast.error(result.message || 'Delete failed.')
@@ -115,9 +137,6 @@ const AdminssionList = () => {
                     >
                         Clear Filters
                     </button>
-                    <select className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full md:max-w-xs sm:max-w-full'>
-                        <option value=''>From Beginning</option>
-                    </select>
                 </div>
                 <div className='grid grid-cols-1 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:mt-8 mt-2'>
                     <div className='flex flex-col gap-y-2'>
@@ -133,8 +152,16 @@ const AdminssionList = () => {
                     </div>
                     <div className='flex flex-col gap-y-2'>
                         <label htmlFor='status' className='text-base font-medium text-[#808080]'>Status</label>
-                        <select id='status' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'>
+                        <select
+                            id='status'
+                            value={status}
+                            onChange={(e) => setStatus(e.target.value)}
+                            className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'
+                        >
                             <option value=''>All</option>
+                            {statusOptions.map((item) => (
+                                <option key={item} value={item}>{item}</option>
+                            ))}
                         </select>
                     </div>
                     <div className='flex flex-col gap-y-2'>
@@ -189,28 +216,21 @@ const AdminssionList = () => {
                 </div>
 
                 {filteredRecords.length === 0 ? (
-                    <div className='py-16 text-center'>
-                        <h3 className='text-lg font-semibold text-[#0C1E5B]'>No admissions yet</h3>
-                        <p className='text-sm text-[#667085] mt-2 max-w-md mx-auto'>
-                            Create an admission to see records here.
-                        </p>
-                    </div>
+                    records.length ? (
+                        <div className='py-16 text-center'>
+                            <h3 className='text-lg font-semibold text-[#0C1E5B]'>No records match the filters.</h3>
+                        </div>
+                    ) : (
+                        <div className='py-16 text-center'>
+                            <h3 className='text-lg font-semibold text-[#0C1E5B]'>No admissions yet</h3>
+                            <p className='text-sm text-[#667085] mt-2 max-w-md mx-auto'>
+                                Create an admission to see records here.
+                            </p>
+                        </div>
+                    )
                 ) : (
                     <>
-                        <div className='flex gap-x-2 items-center my-2'>
-                            <select
-                                value={entriesPerPage}
-                                onChange={(e) => setEntriesPerPage(Number(e.target.value))}
-                                className='px-2 py-1.5 bg-white text-[#515DEF] border border-[#515DEF] rounded-md'
-                            >
-                                <option value='10'>10</option>
-                                <option value='20'>20</option>
-                                <option value='30'>30</option>
-                                <option value='40'>40</option>
-                                <option value='50'>50</option>
-                            </select>
-                            <span className='text-sm font-normal text-[#515DEF]'>Entries Per Page</span>
-                        </div>
+                        <PageSizeSelect pagination={pagination} className='my-2' />
                         <div className='relative overflow-x-auto'>
                             <table className='w-full text-sm text-left rtl:text-right'>
                                 <thead className='text-xs bg-[#EDEEF5] whitespace-nowrap rounded-lg'>
@@ -269,13 +289,15 @@ const AdminssionList = () => {
                                                             >
                                                                 Edit
                                                             </NavLink>
-                                                            <button
-                                                                type='button'
-                                                                onClick={() => handleDelete(record.id)}
-                                                                className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
-                                                            >
-                                                                Delete
-                                                            </button>
+                                                            {showDelete ? (
+                                                                <button
+                                                                    type='button'
+                                                                    onClick={() => handleDelete(record.id)}
+                                                                    className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
+                                                                >
+                                                                    Delete
+                                                                </button>
+                                                            ) : null}
                                                             <button
                                                                 type='button'
                                                                 onClick={() => handleEnroll(record)}
@@ -293,22 +315,7 @@ const AdminssionList = () => {
                                 </tbody>
                             </table>
                         </div>
-                        <div className='flex justify-between items-center px-4 mt-4'>
-                            <p className='text-sm font-medium text-[#515DEF]'>
-                                Showing 1 to {visibleRecords.length} of {filteredRecords.length} entries
-                            </p>
-                            <div className='flex justify-center gap-x-2 flex-wrap'>
-                                <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] rounded-full cursor-pointer'>
-                                    <ChevronLeft size={16} />
-                                </button>
-                                <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                                    1
-                                </button>
-                                <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] rounded-full cursor-pointer'>
-                                    <ChevronRight size={16} />
-                                </button>
-                            </div>
-                        </div>
+                        <ListPagination pagination={pagination} />
                     </>
                 )}
             </div>

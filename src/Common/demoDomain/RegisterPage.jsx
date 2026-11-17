@@ -3,6 +3,7 @@ import { Download, Pencil, Plus } from 'lucide-react'
 import { toast } from 'react-toastify'
 import { ensureSeed, nextSerial } from './storage'
 import {
+    getCampusLoadState,
     hydrateCampusKey,
     persistCampusJson,
     persistCampusJsonItem,
@@ -43,10 +44,15 @@ export default function RegisterPage({
     const [draft, setDraft] = useState({})
     const [editingId, setEditingId] = useState(null)
     const [saving, setSaving] = useState(false)
+    const [loadState, setLoadState] = useState(() => getCampusLoadState(storageKey))
     const { email: sessionEmail } = useAuth() || {}
 
     const fieldKeys = useMemo(() => new Set(fields.map((field) => field.key)), [fields])
     const apiMode = usesCampusApiForKey(storageKey)
+    const loading = loadState.api && (loadState.status === 'idle' || loadState.status === 'loading')
+    const loadFailed = loadState.api && loadState.status === 'failed'
+    // Creating before the server list loads would reuse IDs and hide existing records.
+    const writesLocked = loading || loadFailed
     const canMarkExit = Boolean(
         statusKey
         && fieldKeys.has(statusKey)
@@ -56,9 +62,11 @@ export default function RegisterPage({
     useEffect(() => {
         if (!usesCampusApiForKey(storageKey)) return undefined
         let active = true
+        setLoadState(getCampusLoadState(storageKey))
         hydrateCampusKey(storageKey, seed).then(() => {
             if (!active) return
             setItems(ensureSeed(storageKey, seed))
+            setLoadState(getCampusLoadState(storageKey))
         })
         return () => {
             active = false
@@ -102,23 +110,15 @@ export default function RegisterPage({
         setSaving(true)
         try {
             if (apiMode) {
+                if (writesLocked) {
+                    toast.error('Records have not loaded from the server yet. Refresh and try again.')
+                    return false
+                }
                 const result = await persistCampusJsonItem(storageKey, record)
                 if (result?.success === false) {
-                    // Offline / 403 / flag mismatch: keep working in localStorage so Create/Save is not blocked.
-                    const id = record[idField]
-                    const next = action === 'CREATE'
-                        ? [record, ...items.filter((row) => row[idField] !== id)]
-                        : items.map((row) => (row[idField] === id ? record : row))
-                    try {
-                        localStorage.setItem(storageKey, JSON.stringify(next))
-                    } catch {
-                        toast.error(result.message || 'Could not save. Check your connection and try again.')
-                        return false
-                    }
-                    setItems(next)
-                    logActivity({ action, module: title, recordId: id, details: `${details || ''} (local fallback)` })
-                    toast.warn(result.message || 'Saved locally — campus API write was unavailable.')
-                    return true
+                    // Nothing is written to the browser: the form stays open so the user can retry.
+                    toast.error(result.message || 'Could not save. Check your connection and try again.')
+                    return false
                 }
                 const saved = result.record || record
                 const id = saved[idField]
@@ -272,7 +272,7 @@ export default function RegisterPage({
                     <p className='text-sm text-[#515DEF]'>Total Records: {filtered.length}</p>
                     <div className='flex gap-2'>
                         {!readOnly && (
-                            <button type='button' onClick={openCreate} className='bg-[#515DEF] text-white text-sm px-4 py-2 rounded-md cursor-pointer inline-flex items-center gap-2'>
+                            <button type='button' onClick={openCreate} disabled={writesLocked} className='bg-[#515DEF] text-white text-sm px-4 py-2 rounded-md cursor-pointer inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed'>
                                 <Plus size={16} /> Add Entry
                             </button>
                         )}
@@ -301,8 +301,18 @@ export default function RegisterPage({
                             </tr>
                         </thead>
                         <tbody>
-                            {visible.length === 0 && (
-                                <tr><td colSpan={columns.length + (readOnly ? 1 : 2)} className='px-2 py-8 text-center text-[#667085]'>No records match the filters.</td></tr>
+                            {loading && (
+                                <tr><td colSpan={columns.length + (readOnly ? 1 : 2)} className='px-2 py-8 text-center text-[#667085]'>Loading records…</td></tr>
+                            )}
+                            {loadFailed && (
+                                <tr><td colSpan={columns.length + (readOnly ? 1 : 2)} className='px-2 py-8 text-center text-[#B42318]'>
+                                    Could not load records from the server{loadState.error ? `: ${loadState.error}` : ''}. Refresh to try again.
+                                </td></tr>
+                            )}
+                            {!loading && !loadFailed && visible.length === 0 && (
+                                <tr><td colSpan={columns.length + (readOnly ? 1 : 2)} className='px-2 py-8 text-center text-[#667085]'>
+                                    {items.length === 0 ? 'No records yet.' : 'No records match the filters.'}
+                                </td></tr>
                             )}
                             {visible.map((item, index) => (
                                 <tr key={item[idField] || index} className='border-b border-[#f2f4f7] text-[#667085]'>

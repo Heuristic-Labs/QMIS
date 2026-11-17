@@ -1,4 +1,6 @@
 import React from 'react'
+import { TaskManagementRoutes } from '../Common/TaskManagement/TaskManagementRoutes'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Navigate, Route, Routes as ReactRoutes } from 'react-router-dom'
 import Dashboard from '../Pages/Pro/Dashboard/Dashboard'
 import PendingFeature from '../Pages/Pro/PendingFeature'
@@ -72,6 +74,8 @@ const ProRoutes = () => (
 
         <Route path="/pro" element={<Navigate to="/pro/dashboard" replace />} />
         <Route path="/pro/*" element={<Navigate to="/pro/dashboard" replace />} />
+        {TaskManagementRoutes({ basePath: '/pro' })}
+        {staffCommonRoutes('/pro', 'pro', 'PRO', { communication: false, leaveKey: 'pro' })}
     </ReactRoutes>
 )
 

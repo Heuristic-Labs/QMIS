@@ -1,8 +1,17 @@
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CircleCheck } from 'lucide-react'
 import { toast } from 'react-toastify'
-import { getTicketById, updateTicket } from '../../../Common/demoDomain/itTickets'
+import {
+    IT_TICKETS_KEY,
+    assignTicket,
+    getTicketById,
+    hydrateTicketsFromApi,
+    listAssignableUsers,
+    updateTicket,
+} from '../../../Common/demoDomain/itTickets'
+import { usesCampusApiForKey } from '../../../services/campusJsonStore'
+import ResourceAttachments from '../../../Common/CommonComponents/ResourceAttachments'
 import { STATUS_OPTIONS, normalizeTicketStatus, priorityBadgeColor, statusBadgeColor } from './supportTicketsData'
 
 const listPathFromLocation = (pathname = '') => {
@@ -50,7 +59,12 @@ const ViewSupportTicket = () => {
     const location = useLocation()
     const listPath = listPathFromLocation(location.pathname)
     const { id } = useParams()
+    const apiMode = usesCampusApiForKey(IT_TICKETS_KEY)
     const [ticket, setTicket] = useState(() => getTicketById(id))
+    const [loadState, setLoadState] = useState(() => (apiMode ? 'loading' : 'ready'))
+    const [assignable, setAssignable] = useState({ key: '', status: 'loading', rows: [], error: '' })
+    const [selectedAssignees, setSelectedAssignees] = useState(() => ticket?.assigneeUserIds ?? [])
+    const [assignBusy, setAssignBusy] = useState(false)
     const [status, setStatus] = useState(normalizeTicketStatus(ticket?.status ?? 'Raised'))
     const [assignedTo, setAssignedTo] = useState(ticket?.assignedTo ?? '')
     const [remarks, setRemarks] = useState(ticket?.remarks ?? '')
@@ -69,21 +83,103 @@ const ViewSupportTicket = () => {
     })
     const [saved, setSaved] = useState(false)
 
+    const applyTicket = useCallback((next) => {
+        setTicket(next)
+        setStatus(normalizeTicketStatus(next?.status ?? 'Raised'))
+        setAssignedTo(next?.assignedTo ?? '')
+        setRemarks(next?.remarks ?? '')
+        setRequesterConfirmed(Boolean(next?.requesterConfirmed))
+        setOutsideService(Boolean(next?.outsideService))
+        setPrinterMaintenance(Boolean(next?.printerMaintenance))
+        setSelectedAssignees(next?.assigneeUserIds ?? [])
+        setService({
+            asset: next?.serviceAsset || '',
+            vendor: next?.serviceVendor || '',
+            sentDate: next?.sentDate || '',
+            expectedReturn: next?.expectedReturn || '',
+            returnedDate: next?.returnedDate || '',
+            cost: next?.serviceCost || '',
+            serviceStatus: next?.serviceStatus || 'Sent',
+            serviceRemarks: next?.serviceRemarks || '',
+        })
+    }, [])
+
+    const [reloadToken, setReloadToken] = useState(0)
+    useEffect(() => {
+        if (!apiMode) return undefined
+        let cancelled = false
+        hydrateTicketsFromApi().then((ok) => {
+            if (cancelled) return
+            const fresh = getTicketById(id)
+            if (fresh) applyTicket(fresh)
+            setLoadState(fresh ? 'ready' : ok ? 'missing' : 'error')
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [apiMode, id, applyTicket, reloadToken])
+
+    const retryLoad = () => {
+        setLoadState('loading')
+        setReloadToken((value) => value + 1)
+    }
+
+    const ticketKey = ticket?.ticketId
+    useEffect(() => {
+        if (!apiMode || !ticketKey) return undefined
+        let cancelled = false
+        listAssignableUsers(ticketKey)
+            .then((rows) => {
+                if (!cancelled) setAssignable({ key: ticketKey, status: 'ready', rows, error: '' })
+            })
+            .catch((error) => {
+                if (cancelled) return
+                setAssignable({
+                    key: ticketKey,
+                    status: error?.status === 403 ? 'forbidden' : 'error',
+                    rows: [],
+                    error: error?.message || 'Department members could not be loaded.',
+                })
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [apiMode, ticketKey])
+    const assignableStatus = assignable.key === ticketKey ? assignable.status : 'loading'
+
+    const toggleAssignee = (userId) => {
+        setSelectedAssignees((prev) => (prev.includes(userId) ? prev.filter((value) => value !== userId) : [...prev, userId]))
+    }
+
+    const handleSaveAssignees = async () => {
+        if (assignBusy || !ticket) return
+        setAssignBusy(true)
+        const result = await assignTicket(ticket.ticketId, selectedAssignees)
+        setAssignBusy(false)
+        if (!result?.success) {
+            toast.error(result?.message || 'The assignment could not be saved.')
+            return
+        }
+        applyTicket(result.ticket)
+        toast.success(result.ticket.assignees.length ? `Assigned to ${result.ticket.assignedTo}.` : 'Returned to the department queue.')
+    }
+
     const statusChoices = STATUS_OPTIONS.includes(status)
         ? STATUS_OPTIONS
         : [status, ...STATUS_OPTIONS]
 
-    const handleUpdateStatus = () => {
+    const handleUpdateStatus = async () => {
         let nextStatus = status
         if (requesterConfirmed && normalizeTicketStatus(status) === 'Resolved') {
             nextStatus = 'Confirmed by Requester'
             setStatus(nextStatus)
         }
-        if (assignedTo && nextStatus === 'Raised') {
+        const hasAssignee = apiMode ? Boolean(ticket?.assignees?.length) : Boolean(assignedTo)
+        if (hasAssignee && nextStatus === 'Raised') {
             nextStatus = 'Assigned'
             setStatus(nextStatus)
         }
-        const next = updateTicket(id, {
+        const result = await updateTicket(id, {
             status: nextStatus,
             assignedTo,
             remarks,
@@ -96,7 +192,11 @@ const ViewSupportTicket = () => {
             serviceVendor: service.vendor,
             serviceCost: service.cost,
         })
-        setTicket(next)
+        if (!result?.success) {
+            toast.error(result?.message || 'The ticket could not be updated.')
+            return
+        }
+        setTicket(result.ticket)
         setSaved(true)
         toast.success('Ticket updated. History retained; the requester sees the same record.')
     }
@@ -110,9 +210,17 @@ const ViewSupportTicket = () => {
                 </button>
             </div>
 
-            {!ticket ? (
+            {/* Edit only the server copy: a cached ticket would be reset under the user when the load lands. */}
+            {loadState === 'loading' ? (
+                <div className='bg-white rounded-2xl shadow-md p-8 text-center text-[#667085]'>Loading ticket…</div>
+            ) : loadState === 'error' ? (
+                <div className='bg-white rounded-2xl shadow-md p-8 text-center text-[#B42318] space-y-3'>
+                    <p>The ticket could not be loaded.</p>
+                    <button type='button' onClick={retryLoad} className='border border-[#515DEF] text-[#515DEF] px-4 py-2 rounded-md text-sm cursor-pointer'>Retry</button>
+                </div>
+            ) : !ticket ? (
                 <div className='bg-white rounded-2xl shadow-md p-8 text-center text-[#667085]'>
-                    Ticket not found or could not be loaded.
+                    Ticket not found, or it belongs to another department.
                 </div>
             ) : (
                 <>
@@ -143,8 +251,58 @@ const ViewSupportTicket = () => {
                             <div className='lg:col-span-3'>
                                 <Field label='Description' value={ticket.description} />
                             </div>
+                            {apiMode && (
+                                <div className='lg:col-span-3'>
+                                    <ResourceAttachments resourceType='it-ticket-attachment' resourceId={ticket.ticketId} canUpload />
+                                </div>
+                            )}
                         </div>
                     </Section>
+
+                    {apiMode && (
+                        <Section title='Assignees'>
+                            <p className='text-xs text-[#808080] mb-4'>
+                                Assign this ticket to one or more {ticket.department} members. Every change is kept in the ticket history.
+                            </p>
+                            {assignableStatus === 'loading' ? (
+                                <p className='text-sm text-[#667085]'>Loading department members…</p>
+                            ) : assignableStatus === 'forbidden' ? (
+                                <p className='text-sm text-[#667085]'>
+                                    {ticket.assignees?.length ? `Assigned to ${ticket.assignedTo}.` : 'Not assigned yet.'} Only IT Support or the {ticket.department} head can change assignees.
+                                </p>
+                            ) : assignableStatus === 'error' ? (
+                                <p className='text-sm text-[#B42318]'>{assignable.error}</p>
+                            ) : assignable.rows.length === 0 ? (
+                                <p className='text-sm text-[#667085]'>No active {ticket.department} members found to assign.</p>
+                            ) : (
+                                <div className='space-y-4'>
+                                    <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2'>
+                                        {assignable.rows.map((member) => (
+                                            <label key={member.userId} className='flex items-center gap-2 text-sm border border-[#EEF0F6] rounded-md px-3 py-2'>
+                                                <input
+                                                    type='checkbox'
+                                                    checked={selectedAssignees.includes(member.userId)}
+                                                    onChange={() => toggleAssignee(member.userId)}
+                                                />
+                                                <span className='flex flex-col'>
+                                                    <span className='text-[#1E1E1E]'>{member.name}</span>
+                                                    <span className='text-xs text-[#667085]'>{member.email}</span>
+                                                </span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                    <button
+                                        type='button'
+                                        onClick={handleSaveAssignees}
+                                        disabled={assignBusy}
+                                        className='bg-[#515DEF] text-white text-sm px-8 py-3 rounded-md hover:opacity-90 transition-all duration-200 cursor-pointer disabled:opacity-60'
+                                    >
+                                        {assignBusy ? 'Saving…' : 'Save Assignees'}
+                                    </button>
+                                </div>
+                            )}
+                        </Section>
+                    )}
 
                     <Section title='Update Status'>
                         <p className='text-xs text-[#808080] mb-4'>
@@ -167,19 +325,21 @@ const ViewSupportTicket = () => {
                                     ))}
                                 </select>
                             </div>
-                            <div className='flex flex-col gap-y-2'>
-                                <label htmlFor="ticket-assignee" className='text-base font-medium text-[#1E1E1E]'>Assigned To</label>
-                                <input
-                                    id="ticket-assignee"
-                                    className={selectClass}
-                                    value={assignedTo}
-                                    onChange={(e) => {
-                                        setAssignedTo(e.target.value)
-                                        setSaved(false)
-                                    }}
-                                    placeholder='Staff / queue name'
-                                />
-                            </div>
+                            {!apiMode && (
+                                <div className='flex flex-col gap-y-2'>
+                                    <label htmlFor="ticket-assignee" className='text-base font-medium text-[#1E1E1E]'>Assigned To</label>
+                                    <input
+                                        id="ticket-assignee"
+                                        className={selectClass}
+                                        value={assignedTo}
+                                        onChange={(e) => {
+                                            setAssignedTo(e.target.value)
+                                            setSaved(false)
+                                        }}
+                                        placeholder='Staff / queue name'
+                                    />
+                                </div>
+                            )}
                             <button
                                 type='button'
                                 onClick={handleUpdateStatus}

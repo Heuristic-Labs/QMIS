@@ -68,7 +68,7 @@ const AdmissionInfo = ({ form, onChange, missing = new Set() }) => {
                         <option key={item} value={item}>{item}</option>
                     ))}
                 </select>
-                <p className='text-xs text-[#667085]'>Student stays pending until Paid/Waived (or zero fee / matching Admission Fee receipt), then Enroll.</p>
+                <p className='text-xs text-[#667085]'>For reference only. Enrolment needs a zero fee, a Finance-recorded waiver, or a settled Finance Admission Fee receipt for this admission.</p>
             </div>
             <div className='flex flex-col gap-y-2'>
                 <label htmlFor='batchStartYear' className='text-base font-medium text-[#1E1E1E]'>Batch Start Year:</label>

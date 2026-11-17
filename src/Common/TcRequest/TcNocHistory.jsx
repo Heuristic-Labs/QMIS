@@ -43,16 +43,44 @@ const TcNocHistory = ({ nocs = [], title = 'Manager NOC clearance' }) => {
                     </thead>
                     <tbody>
                         {rows.map((noc) => (
-                            <tr key={noc.id || noc.roleCode} className='border-b border-[#f2f4f7] text-[#667085]'>
-                                <td className='px-2 py-3'>{noc.roleLabel || noc.roleCode}</td>
+                            <tr key={noc.id || noc.roleCode} className='border-b border-[#f2f4f7] text-[#667085] align-top'>
+                                <td className='px-2 py-3'>
+                                    {noc.roleLabel || noc.roleCode}
+                                    {noc.status === 'Pending' && noc.clearingUserActive === false ? (
+                                        <p className='text-xs text-[#B42318] mt-1'>No active user holds this role on the campus.</p>
+                                    ) : null}
+                                </td>
                                 <td className='px-2 py-3'>
                                     <span className={`inline-flex px-2 py-1 rounded-lg text-xs font-semibold ${statusBadgeColor[noc.status] || statusBadgeColor.Pending}`}>
                                         {noc.status}
                                     </span>
+                                    {noc.overridden ? (
+                                        <span className='ml-1 inline-flex px-2 py-1 rounded-lg text-xs font-semibold bg-[#7A5AF833] text-[#6941C6]'>
+                                            Admin override
+                                        </span>
+                                    ) : null}
                                 </td>
-                                <td className='px-2 py-3'>{noc.decidedByEmail || noc.decidedByName || '—'}</td>
+                                <td className='px-2 py-3'>
+                                    {noc.decidedByEmail || noc.decidedByName || '—'}
+                                    {noc.overridden && noc.override?.overriddenByRole ? (
+                                        <p className='text-xs text-[#667085] mt-1'>Role: {noc.override.overriddenByRole}</p>
+                                    ) : null}
+                                </td>
                                 <td className='px-2 py-3'>{formatWhen(noc.decidedAt)}</td>
-                                <td className='px-2 py-3 whitespace-pre-wrap'>{noc.remarks || '—'}</td>
+                                <td className='px-2 py-3 whitespace-pre-wrap'>
+                                    {noc.overridden && noc.override ? (
+                                        <>
+                                            <span className='block'>Override reason: {noc.override.reason || '—'}</span>
+                                            <span className='block text-xs mt-1'>
+                                                {noc.override.activeClearingUserExisted
+                                                    ? 'An active clearing user existed at the time of override.'
+                                                    : 'No active clearing user existed at the time of override.'}
+                                            </span>
+                                        </>
+                                    ) : (
+                                        noc.remarks || '—'
+                                    )}
+                                </td>
                             </tr>
                         ))}
                     </tbody>

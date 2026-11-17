@@ -3,22 +3,37 @@ import os
 os.environ["DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
 os.environ["OTP_DEBUG"] = "true"
 os.environ["JWT_SECRET"] = "test-secret-qmis-erp-finance-actions"
-os.environ["ENVIRONMENT"] = "development"
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.main import app
+from app.services.integrations import payments
 
 
 @pytest.fixture()
 def client(monkeypatch):
-    # Scoped to this fixture only — do not set PAYMENT_PROVIDER at module import time
-    # (that would leak into demo/Razorpay integration suites in the same process).
-    monkeypatch.setenv("PAYMENT_PROVIDER", "stub")
-    monkeypatch.setenv("ENVIRONMENT", "development")
+    # monkeypatch.setattr restores the setting after each test, so other suites keep razorpay.
+    monkeypatch.setattr(settings, "payment_provider", "stub")
     with TestClient(app) as test_client:
         yield test_client
+
+
+def test_stub_provider_is_not_configured_outside_development(monkeypatch):
+    monkeypatch.setattr(settings, "payment_provider", "stub")
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setenv("INTEGRATIONS_MODE", "")
+    intent = payments.create_payment_intent(amount=500, reference="PAY-PROD-1", student_id="STU-1")
+    assert intent["status"] == "NOT_CONFIGURED"
+    assert intent["providerConfigured"] is False
+
+
+def test_stub_provider_opens_an_intent_in_development(monkeypatch):
+    monkeypatch.setattr(settings, "payment_provider", "stub")
+    monkeypatch.setattr(settings, "environment", "development")
+    intent = payments.create_payment_intent(amount=500, reference="PAY-DEV-1", student_id="STU-1")
+    assert intent["status"] == "OPEN" and intent["gateway"] == "stub"
 
 
 def _login(client: TestClient, email="accounthead@qmis.edu", password="accounts123") -> dict:

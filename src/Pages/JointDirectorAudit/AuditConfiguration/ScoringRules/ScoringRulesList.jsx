@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import Dropdown from '../../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../../Common/CommonComponents/ExportModal'
+import { filterListRows } from '../../../../Common/listFiltering'
 import ScoringRuleFormModal from './ScoringRuleFormModal'
 import {
     getAuditScoringRules, hydrateAuditScoringRulesFromApi,
@@ -42,15 +43,20 @@ const ScoringRulesList = () => {
 
     const responseTypeOptions = useMemo(() => getResponseTypeOptions(), [])
 
-    const filteredRules = useMemo(() => scoringRules.filter((rule) => {
-        const searchValue = search.trim().toLowerCase()
-        const matchesSearch = !searchValue || rule.rule.toLowerCase().includes(searchValue)
-        const matchesResponseType = !responseTypeFilter || rule.responseTypeId === responseTypeFilter
-        const ruleStatus = getScoringRuleStatus(rule.active)
-        const matchesStatus = !statusFilter || ruleStatus === statusFilter
-
-        return matchesSearch && matchesResponseType && matchesStatus
-    }), [scoringRules, search, responseTypeFilter, statusFilter])
+    const filteredRules = useMemo(() => {
+        const rows = scoringRules.map((rule) => ({
+            ...rule,
+            statusLabel: getScoringRuleStatus(rule.active),
+        }))
+        return filterListRows(rows, {
+            search,
+            searchKeys: ['rule', 'id', 'responseType'],
+            equals: {
+                responseTypeId: responseTypeFilter,
+                statusLabel: statusFilter,
+            },
+        })
+    }, [scoringRules, search, responseTypeFilter, statusFilter])
 
     const clearFilters = () => {
         setSearch('')

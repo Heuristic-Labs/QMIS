@@ -5,12 +5,8 @@ import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar, ChevronLeft, ChevronRight, Download, EllipsisIcon, Plus } from 'lucide-react'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
+import { filterListRows } from '../../../Common/listFiltering'
 import { getRequests, hydrateRequestsFromApi, approvalStatusBadgeColor, stageBadgeColor } from './requestsData'
-
-const parseDmy = (value) => {
-    const [day, month, year] = String(value || '').split('-').map(Number)
-    return year ? new Date(year, month - 1, day) : null
-}
 
 const RequestsApprovalsList = () => {
     const [requests, setRequests] = useState(() => getRequests())
@@ -24,14 +20,13 @@ const RequestsApprovalsList = () => {
     const [requestType, setRequestType] = useState('')
     const [approvalStatus, setApprovalStatus] = useState('')
     const [exportModal, setExportModal] = useState(false)
-    const visible = requests.filter((request) => {
-        const date = parseDmy(request.submittedDate)
-        const query = search.trim().toLowerCase()
-        return (!query || `${request.requestId} ${request.title} ${request.vendor}`.toLowerCase().includes(query))
-            && (!requestType || request.requestType === requestType)
-            && (!approvalStatus || request.approvalStatus === approvalStatus)
-            && (!fromDate || (date && date >= fromDate))
-            && (!toDate || (date && date <= toDate))
+    const visible = filterListRows(requests, {
+        search,
+        searchKeys: ['requestId', 'title', 'vendor', 'requestType'],
+        equals: { requestType, approvalStatus },
+        fromDate,
+        toDate,
+        dateKeys: ['submittedDate'],
     })
 
     return (

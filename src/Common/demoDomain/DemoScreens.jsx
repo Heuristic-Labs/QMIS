@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { canUseEmployeeDirectoryApi, loadEmployeeDirectory } from '../../services/employeeDirectoryApi'
-import { useActiveStudent } from '../../context/ActiveStudentContext'
 import { useFinance } from '../../Pages/AccountHead/financeDomain/FinanceContext'
 import { buildMfpFromInstallments } from '../../Pages/AccountHead/financeDomain/financeSnapshotAccounting'
 import ReactECharts from 'echarts-for-react'
@@ -173,60 +172,7 @@ export function BiometricAttendancePage({ canOverride = false }) {
     )
 }
 
-function analyticsHistory(seedText) {
-    const seed = [...String(seedText || 'student')].reduce((sum, char) => sum + char.charCodeAt(0), 0)
-    const base = 62 + (seed % 18)
-    return {
-        '1 Year': {
-            months: ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'],
-            student: [base, base + 2, base + 4, base + 1, base + 6, base + 8],
-            average: [base - 2, base - 1, base + 1, base + 1, base + 3, base + 4],
-        },
-        '3 Years': {
-            months: ['2024', '2025', '2026'],
-            student: [base - 4, base, base + 6],
-            average: [base - 6, base - 2, base + 2],
-        },
-        '5 Years': {
-            months: ['2022', '2023', '2024', '2025', '2026'],
-            student: [base - 8, base - 4, base, base + 4, base + 8],
-            average: [base - 6, base - 4, base - 2, base + 1, base + 3],
-        },
-    }
-}
-
-export function StudentAnalyticsPage() {
-    const { activeStudent } = useActiveStudent()
-    const studentName = activeStudent?.name || 'Student'
-    const classLabel = activeStudent?.classSection || 'Grade 10-A'
-    const [range, setRange] = useState('1 Year')
-    const series = analyticsHistory(activeStudent?.id || studentName)[range]
-    const option = {
-        color: ['#515DEF', '#B4C4FF'],
-        tooltip: { trigger: 'axis' },
-        legend: { data: ['Student score', 'Class average'] },
-        xAxis: { type: 'category', data: series.months },
-        yAxis: { type: 'value', min: 50, max: 100 },
-        series: [
-            { name: 'Student score', type: 'line', data: series.student },
-            { name: 'Class average', type: 'line', data: series.average },
-        ],
-    }
-    return (
-        <section className='bg-white rounded-2xl shadow-md p-4 space-y-4'>
-            <div className='flex justify-between gap-3 flex-wrap'>
-                <div>
-                    <h2 className='text-xl font-semibold'>Student performance comparison</h2>
-                    <p className='text-sm text-[#667085]'>Student score and class average for {studentName}, {classLabel}. Monthly, yearly spans use deterministic demo history, not a live mark store. Official QMIS analytics format is not supplied.</p>
-                </div>
-                <select value={range} onChange={(event) => setRange(event.target.value)} className='border border-[#D9D9D9] rounded-md px-2 py-2 text-sm'>
-                    {['1 Year', '3 Years', '5 Years'].map((item) => <option key={item}>{item}</option>)}
-                </select>
-            </div>
-            <ReactECharts option={option} style={{ height: 320 }} />
-        </section>
-    )
-}
+export { default as StudentAnalyticsPage } from '../StudentAnalytics/StudentAnalyticsPage'
 
 export function BookFeePage() {
     const { bookFeeBreakup, updateBookFeeBreakup, financePersistence, financeStatus, students, setBookFeeBreakup, bootstrapDemoFeeLedger } = useFinance()

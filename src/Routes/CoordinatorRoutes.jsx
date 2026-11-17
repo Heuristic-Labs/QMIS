@@ -1,4 +1,6 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import StaffRelievingApply from '../Common/HR/StaffRelievingApply'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/Coordinator/Dashboard/Dashboard'
 import MyAttendance from '../Pages/Coordinator/Attendance/MyAttendance'
@@ -146,7 +148,9 @@ const CoordinatorRoutes = () => {
             <Route path="/coordinator/student-evaluation/analytics" element={<PerformanceAnalytics />} />
             <Route path="/coordinator/attendance/biometric" element={<BiometricAttendancePage />} />
             <Route path="/coordinator/my-profile" element={<MyProfilePage roleLabel="Coordinator" />} />
+            <Route path="/coordinator/relieving-application" element={<StaffRelievingApply />} />
             <Route path="*" element={<Navigate to="/coordinator/dashboard" replace />} />
+            <Route path="/coordinator/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

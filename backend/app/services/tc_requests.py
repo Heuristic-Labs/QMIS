@@ -7,6 +7,7 @@ Requirement source (Non-Academics ERP Documentation §4.8):
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from uuid import UUID
 
@@ -15,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.deps import permission_codes_for, role_code_for
-from app.models import Admission, OpsRecord, Role, Student, TcRequest, TcRequestNoc, User
+from app.models import AuditLog, Admission, OpsRecord, Role, Student, TcRequest, TcRequestNoc, User
 from app.models.base import utcnow
 from app.services.approvals import _notify
 from app.services.audit import write_audit
@@ -48,6 +49,23 @@ _TC_CAMPUS_READERS = {
 }
 _TC_FINAL_DECIDERS = {"admin", "superadmin", "managing_director"}
 _FINAL_NOTIFY_ROLES = ("admin", "managing_director", "superadmin")
+# Admin override of a pending NOC (e.g. the campus has no active user in the clearing role).
+# Always requires a reason; the override identity and reason are kept in the audit log.
+_TC_NOC_OVERRIDERS = {"admin", "superadmin", "managing_director"}
+OVERRIDE_REASON_MIN = 10
+OVERRIDE_REMARK_PREFIX = "[Admin override] "
+_HISTORY_LABELS = {
+    "TC_REQUESTED": "Request filed",
+    "TC_NOCS_ROUTED": "Routed to manager NOCs",
+    "TC_NOC_APPROVED": "Manager NOC approved",
+    "TC_NOC_REJECTED": "Manager NOC rejected",
+    "TC_NOC_OVERRIDDEN": "Manager NOC overridden by administrator",
+    "TC_NOCS_COMPLETE": "All manager NOCs complete",
+    "TC_FORWARDED": "Forwarded for final approval",
+    "TC_REJECTED_PRM": "Rejected at PRM review",
+    "TC_APPROVED": "Final approval · TC issued",
+    "TC_REJECTED": "Rejected at final approval",
+}
 
 # Role-configured manager authorities that may be required for a TC NOC.
 # Applicability is evaluated per student — never hardcode person names.
@@ -202,7 +220,8 @@ def _applicable_noc_authorities(db: Session, student: Student) -> list[dict]:
             continue
         if when not in {None, "always", "school_transport"}:
             continue
-        # Only include roles that exist in the campus role catalogue.
+        # Only include roles that exist in the campus role catalogue. The NOC stays mandatory even
+        # when no active user holds the role; that case is resolved through override_noc().
         role = db.scalar(select(Role).where(Role.code == authority["role_code"]))
         if role is None:
             continue
@@ -246,7 +265,45 @@ def _seed_noc_rows(db: Session, row: TcRequest, student: Student) -> list[TcRequ
     return created
 
 
-def _serialize_noc(db: Session, noc: TcRequestNoc) -> dict:
+def _active_role_user_exists(db: Session, campus_id, role_code: str) -> bool:
+    return (
+        db.scalar(
+            select(User.id)
+            .join(Role, Role.id == User.role_id)
+            .where(
+                User.campus_id == campus_id,
+                User.is_active.is_(True),
+                Role.code == role_code,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def _audit_rows(db: Session, row: TcRequest) -> list[AuditLog]:
+    return list(
+        db.scalars(
+            select(AuditLog)
+            .where(
+                AuditLog.entity_type == "tc_request",
+                AuditLog.entity_id == str(row.id),
+                AuditLog.campus_id == row.campus_id,
+            )
+            .order_by(AuditLog.created_at.asc())
+        ).all()
+    )
+
+
+def _override_details(entry: AuditLog) -> dict:
+    try:
+        data = json.loads(entry.details or "{}")
+    except ValueError:
+        data = {}
+    return data if isinstance(data, dict) else {}
+
+
+def _serialize_noc(db: Session, noc: TcRequestNoc, override: dict | None = None) -> dict:
     actor_email = ""
     actor_name = ""
     if noc.decided_by:
@@ -264,12 +321,68 @@ def _serialize_noc(db: Session, noc: TcRequestNoc) -> dict:
         "decidedByEmail": actor_email,
         "decidedByName": actor_name,
         "decidedAt": noc.decided_at.isoformat() if noc.decided_at else "",
+        "clearingUserActive": _active_role_user_exists(db, noc.campus_id, noc.role_code),
+        "overridden": override is not None,
+        "override": (
+            {
+                "reason": override.get("reason", ""),
+                "overriddenBy": override.get("overriddenBy", ""),
+                "overriddenByEmail": override.get("overriddenByEmail", ""),
+                "overriddenByRole": override.get("overriddenByRole", ""),
+                "overriddenAt": override.get("overriddenAt", ""),
+                "activeClearingUserExisted": bool(override.get("activeClearingUserExisted")),
+            }
+            if override is not None
+            else None
+        ),
     }
+
+
+def _history(db: Session, entries: list[AuditLog]) -> list[dict]:
+    users: dict = {}
+    out: list[dict] = []
+    for entry in entries:
+        if entry.action not in _HISTORY_LABELS:
+            continue
+        if entry.actor_id and entry.actor_id not in users:
+            user = db.get(User, entry.actor_id)
+            users[entry.actor_id] = (user.email or "", role_code_for(db, user)) if user else ("", "")
+        email, role = users.get(entry.actor_id, ("", ""))
+        item = {
+            "action": entry.action,
+            "label": _HISTORY_LABELS[entry.action],
+            "at": entry.created_at.isoformat() if entry.created_at else "",
+            "actorEmail": email,
+            "actorRole": role,
+            "details": "",
+        }
+        if entry.action == "TC_NOC_OVERRIDDEN":
+            data = _override_details(entry)
+            item["details"] = f"{data.get('roleLabel') or data.get('roleCode') or ''}: {data.get('reason') or ''}".strip(
+                ": "
+            )
+            item["override"] = {
+                "roleCode": data.get("roleCode", ""),
+                "roleLabel": data.get("roleLabel", ""),
+                "reason": data.get("reason", ""),
+                "activeClearingUserExisted": bool(data.get("activeClearingUserExisted")),
+            }
+        elif entry.action in {"TC_NOC_APPROVED", "TC_NOC_REJECTED"}:
+            item["details"] = (entry.details or "").split(":", 1)[-1]
+        out.append(item)
+    return out
 
 
 def _out(db: Session, row: TcRequest) -> dict:
     student = db.get(Student, row.student_id)
-    nocs = [_serialize_noc(db, n) for n in _nocs_for(db, row.id)]
+    entries = _audit_rows(db, row)
+    overrides: dict[str, dict] = {}
+    for entry in entries:
+        if entry.action == "TC_NOC_OVERRIDDEN":
+            data = _override_details(entry)
+            if data.get("roleCode"):
+                overrides[data["roleCode"]] = data
+    nocs = [_serialize_noc(db, n, overrides.get(n.role_code)) for n in _nocs_for(db, row.id)]
     pending_nocs = sum(1 for n in nocs if n["status"] == "Pending")
     return {
         "id": row.code,
@@ -300,6 +413,8 @@ def _out(db: Session, row: TcRequest) -> dict:
         "nocs": nocs,
         "pendingNocCount": pending_nocs,
         "allNocsComplete": bool(nocs) and pending_nocs == 0 and all(n["status"] == "Approved" for n in nocs),
+        "overriddenNocCount": sum(1 for n in nocs if n["overridden"]),
+        "history": _history(db, entries),
     }
 
 
@@ -537,32 +652,112 @@ def decide_noc(db: Session, actor: User, ref: str, *, decision: str, remarks: st
         details=f"{row.code}:{noc.role_code}",
     )
 
-    remaining = [
-        n
-        for n in _nocs_for(db, row.id)
-        if n.status == "Pending"
-    ]
-    if not remaining:
-        row.status = "Pending PRM Review"
-        _notify(
-            db,
-            campus_id=actor.campus_id,
-            title=f"TC request {row.code} — NOCs complete",
-            body=f"{student.full_name if student else row.code} — awaiting PRM review.",
-            entity_type="tc_request",
-            entity_id=row.code,
-            role_code="prm",
-        )
-        write_audit(
-            db,
-            action="TC_NOCS_COMPLETE",
-            entity_type="tc_request",
-            entity_id=str(row.id),
-            actor_id=actor.id,
-            campus_id=actor.campus_id,
-            details=row.code,
-        )
+    _complete_if_all_cleared(db, actor, row, student)
+    db.commit()
+    return _out(db, row)
 
+
+def _complete_if_all_cleared(db: Session, actor: User, row: TcRequest, student: Student | None) -> None:
+    remaining = [n for n in _nocs_for(db, row.id) if n.status == "Pending"]
+    if remaining:
+        return
+    row.status = "Pending PRM Review"
+    _notify(
+        db,
+        campus_id=actor.campus_id,
+        title=f"TC request {row.code} — NOCs complete",
+        body=f"{student.full_name if student else row.code} — awaiting PRM review.",
+        entity_type="tc_request",
+        entity_id=row.code,
+        role_code="prm",
+    )
+    write_audit(
+        db,
+        action="TC_NOCS_COMPLETE",
+        entity_type="tc_request",
+        entity_id=str(row.id),
+        actor_id=actor.id,
+        campus_id=actor.campus_id,
+        details=row.code,
+    )
+
+
+def override_noc(db: Session, actor: User, ref: str, *, role_code: str, reason: str) -> dict:
+    """Admin / Super Admin / MD clears one pending NOC on behalf of its authority.
+
+    Intended for campuses where the clearing role has no active user (Store, Librarian, Accounts …).
+    A reason is always mandatory; the override identity, timestamp, reason and whether an active
+    clearing user existed are written to the audit log and shown in the request history.
+    """
+    if not _has(db, actor, "tc.decide"):
+        fail(403, "forbidden", "You are not allowed to override a TC NOC.")
+    actor_role = role_code_for(db, actor)
+    if actor_role not in _TC_NOC_OVERRIDERS:
+        fail(403, "forbidden", "Only Admin / Super Admin / Managing Director can override a TC NOC.")
+    row = _find(db, actor, ref)
+    if row.status != "Pending Manager NOCs":
+        fail(409, "wrong_status", "Only a request awaiting manager NOCs can have a NOC overridden.")
+    role_code = (role_code or "").strip().lower()
+    noc = db.scalar(
+        select(TcRequestNoc).where(
+            TcRequestNoc.tc_request_id == row.id,
+            TcRequestNoc.role_code == role_code,
+        )
+    )
+    if noc is None:
+        fail(404, "not_found", "No NOC for that authority exists on this request.")
+    if noc.status != "Pending":
+        fail(409, "already_decided", "This NOC has already been decided and cannot be overridden.")
+    reason = (reason or "").strip()
+    if len(reason) < OVERRIDE_REASON_MIN:
+        fail(
+            422,
+            "override_reason_required",
+            f"An override reason of at least {OVERRIDE_REASON_MIN} characters is required.",
+        )
+    if len(reason) > REMARKS_MAX:
+        fail(422, "reason_too_long", f"Reason can be at most {REMARKS_MAX} characters.")
+
+    active_clearing_user = _active_role_user_exists(db, row.campus_id, noc.role_code)
+    now = utcnow()
+    noc.status = "Approved"
+    noc.remarks = f"{OVERRIDE_REMARK_PREFIX}{reason}"
+    noc.decided_by = actor.id
+    noc.decided_at = now
+    row.updated_at = now
+
+    write_audit(
+        db,
+        action="TC_NOC_OVERRIDDEN",
+        entity_type="tc_request",
+        entity_id=str(row.id),
+        actor_id=actor.id,
+        campus_id=actor.campus_id,
+        details=json.dumps(
+            {
+                "code": row.code,
+                "roleCode": noc.role_code,
+                "roleLabel": noc.role_label,
+                "reason": reason,
+                "overriddenBy": str(actor.id),
+                "overriddenByEmail": actor.email or "",
+                "overriddenByRole": actor_role,
+                "overriddenAt": now.isoformat(),
+                "activeClearingUserExisted": active_clearing_user,
+            }
+        ),
+    )
+    _notify(
+        db,
+        campus_id=actor.campus_id,
+        title=f"TC NOC overridden · {row.code}",
+        body=f"{noc.role_label} clearance overridden by {actor.email}: {reason}",
+        entity_type="tc_request",
+        entity_id=row.code,
+        role_code=noc.role_code,
+    )
+    student = db.get(Student, row.student_id)
+    _complete_if_all_cleared(db, actor, row, student)
     db.commit()
     return _out(db, row)
 

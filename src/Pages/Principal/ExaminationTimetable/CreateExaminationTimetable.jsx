@@ -50,7 +50,8 @@ const CreateExaminationTimetable = () => {
     const api = canUseExamsApi()
     const [form, setForm] = useState(() => {
         if (editId) {
-            const existing = getExamTimetableById(editId)
+            // API mode loads the campus record below; the browser copy is only for offline demo.
+            const existing = api ? null : getExamTimetableById(editId)
             if (existing) return examRecordToForm(existing)
             return {
                 ...defaultExamTimetableForm(),
@@ -60,13 +61,13 @@ const CreateExaminationTimetable = () => {
         }
         return {
             ...defaultExamTimetableForm(),
-            examId: generateExamId(),
+            examId: api ? '' : generateExamId(),
             examType: 'MIDTERM',
         }
     })
     const [errors, setErrors] = useState([])
     const [saving, setSaving] = useState(false)
-    const [loadingRecord, setLoadingRecord] = useState(Boolean(isEdit && api && !getExamTimetableById(editId)))
+    const [loadingRecord, setLoadingRecord] = useState(Boolean(isEdit && api))
     const [subjectOptions, setSubjectOptions] = useState(FALLBACK_SUBJECTS)
     const catalog = useClassCatalogOptions(form.className)
     const classOptions = catalog.classes
@@ -86,19 +87,15 @@ const CreateExaminationTimetable = () => {
             }
         }
 
-        const local = getExamTimetableById(editId)
-        if (local) {
-            applyRecord(local)
-            setLoadingRecord(false)
-        }
-
         if (!api) {
-            if (!local) setErrors([`Exam timetable ${editId} was not found.`])
+            const local = getExamTimetableById(editId)
+            if (local) applyRecord(local)
+            else setErrors([`Exam timetable ${editId} was not found.`])
             setLoadingRecord(false)
             return undefined
         }
 
-        setLoadingRecord(!local)
+        setLoadingRecord(true)
         getExamApi(editId)
             .then((exam) => {
                 if (cancelled) return
@@ -107,7 +104,7 @@ const CreateExaminationTimetable = () => {
             })
             .catch((err) => {
                 if (cancelled) return
-                if (!local) setErrors([err?.message || 'Could not load exam timetable.'])
+                setErrors([err?.message || 'Could not load exam timetable.'])
                 setLoadingRecord(false)
             })
 
@@ -180,8 +177,6 @@ const CreateExaminationTimetable = () => {
             if (isEdit) {
                 // PUT /exams/:id updates schedule/details and reopens Director approval.
                 await updateExamApi(editId, payload)
-                // Keep a local mirror so offline list/edit still reflect the latest save.
-                updateExamTimetable(editId, { ...form, timelines })
                 toast.success('Exam timetable updated and sent for Director approval.')
             } else {
                 const created = await createExamApi(payload)
@@ -190,7 +185,7 @@ const CreateExaminationTimetable = () => {
                     await submitExamApi(created.id)
                     toast.success('Exam timetable submitted for Director approval.')
                 } else {
-                    toast.info('Saved as Draft. Choose Published and save again to send it to Director.')
+                    toast.info('Saved as Draft. Use Edit and save it to send it to the Director.')
                 }
             }
             navigate(listPath)
@@ -249,7 +244,14 @@ const CreateExaminationTimetable = () => {
                     <div className='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6'>
                         <div className='flex flex-col gap-y-2'>
                             <label htmlFor='exam-id' className='text-base font-medium text-[#1E1E1E]'>Exam ID:</label>
-                            <input type='text' id='exam-id' value={form.examId} readOnly className={inputClass} />
+                            <input
+                                type='text'
+                                id='exam-id'
+                                value={form.examId}
+                                placeholder={api ? 'Assigned when saved' : ''}
+                                readOnly
+                                className={inputClass}
+                            />
                         </div>
                         <div className='flex flex-col gap-y-2'>
                             <label htmlFor='exam-name' className='text-base font-medium text-[#1E1E1E]'>Exam Name:</label>

@@ -161,7 +161,8 @@ const DriversList = ({ basePath }) => {
                 exportModal={exportModal}
                 setExportModal={setExportModal}
                 filename='drivers-list'
-                rows={Array.isArray(DRIVERS) ? DRIVERS : []}
+                rows={[]}
+                unavailableReason='This page shows sample data, not live school records, so it cannot be exported.'
                 exportDescription={<>You are exporting {Array.isArray(DRIVERS) ? DRIVERS.length : 0} record(s).</>}
             />
         </section>

@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
-import { getExtraClassById } from './extraClassData'
+import { canUseAcademicsApi } from '../../../services/academicsApi'
+import { getExtraClassById, hydrateExtraClassesFromApi } from './extraClassData'
 
 const Section = ({ title, children }) => (
     <div className='bg-white rounded-2xl shadow-md p-4'>
@@ -22,7 +23,27 @@ const Field = ({ label, value }) => (
 const ViewExtraClass = ({ listPath = '/teacher/class/extra-class' }) => {
     const { id } = useParams()
     const navigate = useNavigate()
-    const record = getExtraClassById(id)
+    const [record, setRecord] = useState(() => getExtraClassById(id))
+    const [loading, setLoading] = useState(() => canUseAcademicsApi())
+    const [loadError, setLoadError] = useState('')
+
+    useEffect(() => {
+        let cancelled = false
+        ;(async () => {
+            if (canUseAcademicsApi()) {
+                setLoading(true)
+                const ok = await hydrateExtraClassesFromApi({ force: true })
+                if (!cancelled && !ok) setLoadError('Could not load extended classes from the campus API.')
+            }
+            if (!cancelled) {
+                setRecord(getExtraClassById(id))
+                setLoading(false)
+            }
+        })()
+        return () => {
+            cancelled = true
+        }
+    }, [id])
 
     return (
         <section className='space-y-6'>
@@ -37,9 +58,13 @@ const ViewExtraClass = ({ listPath = '/teacher/class/extra-class' }) => {
                 </button>
             </div>
 
-            {!record ? (
+            {loading ? (
                 <div className='bg-white rounded-2xl shadow-md p-8 text-center text-[#667085]'>
-                    Extended class record not found or could not be loaded.
+                    Loading extended class…
+                </div>
+            ) : !record ? (
+                <div className='bg-white rounded-2xl shadow-md p-8 text-center text-[#667085]'>
+                    {loadError || 'Extended class record not found or could not be loaded.'}
                 </div>
             ) : (
                 <>

@@ -1,19 +1,58 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import ExtraClassForm from './Components/ExtraClassForm'
-import { addExtraClass, getExtraClassById, updateExtraClass } from './extraClassData'
+import { canUseAcademicsApi } from '../../../services/academicsApi'
+import {
+    addExtraClass,
+    getExtraClassById,
+    hydrateExtraClassesFromApi,
+    updateExtraClass,
+} from './extraClassData'
 
 const AddExtraClass = ({ listPath = '/teacher/class/extra-class' }) => {
     const navigate = useNavigate()
     const { id: editId } = useParams()
     const isEdit = Boolean(editId)
-    const existing = isEdit ? getExtraClassById(editId) : null
+    const [existing, setExisting] = useState(() => (isEdit ? getExtraClassById(editId) : null))
+    const [loading, setLoading] = useState(() => canUseAcademicsApi())
+    const [loadError, setLoadError] = useState('')
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
 
+    const fetchRecord = async () => {
+        const ok = canUseAcademicsApi() ? await hydrateExtraClassesFromApi({ force: true }) : true
+        return {
+            record: isEdit ? getExtraClassById(editId) : null,
+            error: ok ? '' : 'Could not load extended classes from the campus API. Saving is blocked until this succeeds.',
+        }
+    }
+
+    const load = async () => {
+        setLoading(true)
+        setLoadError('')
+        const result = await fetchRecord()
+        setExisting(result.record)
+        setLoadError(result.error)
+        setLoading(false)
+    }
+
+    useEffect(() => {
+        let cancelled = false
+        fetchRecord().then((result) => {
+            if (cancelled) return
+            setExisting(result.record)
+            setLoadError(result.error)
+            setLoading(false)
+        })
+        return () => {
+            cancelled = true
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editId])
+
     const handleSubmit = async (values) => {
-        if (saving) return
+        if (saving || loading || loadError) return
         if (!values.subject || !values.className || !values.section || !values.topic || !values.date) {
             setError('Subject, class, section, topic, and date are required.')
             return
@@ -31,7 +70,8 @@ const AddExtraClass = ({ listPath = '/teacher/class/extra-class' }) => {
         try {
             if (isEdit) {
                 const record = await updateExtraClass(editId, values)
-                toast.success(`Extended class ${record?.extraClassId || editId} updated.`)
+                if (!record) throw new Error('Extended class not found.')
+                toast.success(`Extended class ${record.extraClassId || editId} updated.`)
             } else {
                 const record = await addExtraClass(values)
                 toast.success(`Extended class ${record.extraClassId} saved.`)
@@ -43,6 +83,30 @@ const AddExtraClass = ({ listPath = '/teacher/class/extra-class' }) => {
         } finally {
             setSaving(false)
         }
+    }
+
+    if (loading) {
+        return (
+            <section className='bg-white rounded-2xl shadow-md p-6'>
+                <p className='text-sm text-[#667085]'>Loading extended class…</p>
+            </section>
+        )
+    }
+
+    if (loadError) {
+        return (
+            <section className='bg-white rounded-2xl shadow-md p-6'>
+                <p className='text-sm text-[#B54708]'>{loadError}</p>
+                <div className='flex gap-4 mt-4'>
+                    <button type='button' onClick={() => void load()} className='text-sm text-[#515DEF] hover:underline cursor-pointer'>
+                        Retry
+                    </button>
+                    <button type='button' onClick={() => navigate(listPath)} className='text-sm text-[#515DEF] hover:underline cursor-pointer'>
+                        Back to list
+                    </button>
+                </div>
+            </section>
+        )
     }
 
     if (isEdit && !existing) {
@@ -67,7 +131,9 @@ const AddExtraClass = ({ listPath = '/teacher/class/extra-class' }) => {
                     {isEdit ? 'Edit Extended Class' : 'Extended Class Information'}
                 </h2>
                 <p className='text-sm text-[#667085] mt-1'>
-                    Saved sessions are stored in the campus academics database (or local browser store when API mode is off).
+                    {canUseAcademicsApi()
+                        ? 'Saved sessions are stored in the campus academics database.'
+                        : 'API mode is off — sessions are kept in this browser only.'}
                 </p>
                 {error ? <p className='text-sm text-[#B42318] mt-3'>{error}</p> : null}
                 <ExtraClassForm formId='extra-class-form' record={existing} onSubmit={handleSubmit} />

@@ -419,6 +419,105 @@ def documents_for_employee(db: Session, actor: User, employee_code: str) -> list
     return [item for item in list_items(db, actor, "documents") if item.get("employeeId") == employee_code]
 
 
+RELIEVING_EXIT_TYPES = ("Resignation", "Retirement", "Relocation", "Other")
+_CLOSED_EXIT_STATUSES = {"completed", "relieved", "rejected", "withdrawn", "cancelled"}
+
+
+def _my_exit_rows(db: Session, actor: User, code: str) -> list[HrRecord]:
+    return [
+        row
+        for row in db.scalars(
+            select(HrRecord).where(HrRecord.campus_id == actor.campus_id, HrRecord.collection == "exits")
+        ).all()
+        if str((row.body or {}).get("employeeId") or "") == code
+    ]
+
+
+def my_relieving_applications(db: Session, actor: User) -> list[dict]:
+    """The signed-in employee's own exit / relieving records (never anyone else's)."""
+    own = _own_employee(db, actor)
+    if own is None:
+        return []
+    return [dict(row.body) for row in _my_exit_rows(db, actor, own.employee_code)]
+
+
+def apply_relieving(db: Session, actor: User, body: dict) -> dict:
+    """Staff self-service relieving application for their own employee record; HR reviews it in Exit Formalities."""
+    own = _own_employee(db, actor)
+    if own is None or own.campus_id != actor.campus_id:
+        fail(404, "no_employee_record", "No employee record is linked to your login. Contact HR.")
+    body = body if isinstance(body, dict) else {}
+    try:
+        last_day = date.fromisoformat(str(body.get("lastWorkingDate") or ""))
+    except ValueError:
+        fail(422, "invalid_date", "Last working date must be a valid date.")
+    if last_day < date.today():
+        fail(422, "invalid_date", "Last working date cannot be in the past.")
+    exit_type = str(body.get("exitType") or "Resignation")
+    if exit_type not in RELIEVING_EXIT_TYPES:
+        fail(422, "invalid_exit_type", f"Exit type must be one of: {', '.join(RELIEVING_EXIT_TYPES)}.")
+    reason = str(body.get("reason") or "").strip()
+    if not reason:
+        fail(422, "reason_required", "A reason is required.")
+    if len(reason) > 1000:
+        fail(422, "reason_too_long", "Reason can be at most 1000 characters.")
+    open_rows = [
+        row for row in _my_exit_rows(db, actor, own.employee_code)
+        if str((row.body or {}).get("status") or "").lower() not in _CLOSED_EXIT_STATUSES
+    ]
+    if open_rows:
+        fail(409, "already_applied", f"You already have an open relieving application ({open_rows[0].public_id}).")
+
+    public_id = _next_public_id(db, actor, "exits")
+    full_name = f"{own.first_name} {own.last_name}".strip()
+    record = {
+        "id": public_id,
+        "employeeId": own.employee_code,
+        "employeeName": full_name,
+        "department": own.department or "",
+        "lastWorkingDate": last_day.isoformat(),
+        "exitType": exit_type,
+        "reason": reason,
+        "status": "Pending HR",
+        "source": "employee-application",
+        "requestedByEmail": actor.email or "",
+        "requestedByUserId": str(actor.id),
+        "requestedAt": date.today().isoformat(),
+        "noticePeriod": "30 days",
+        "noticeServed": False,
+        "handover": False,
+        "assets": False,
+        "documents": False,
+        "finance": False,
+        "departmentClearance": False,
+        "hrClearance": False,
+        "exitInterview": False,
+        "exitInterviewResponse": None,
+    }
+    db.add(HrRecord(campus_id=actor.campus_id, collection="exits", public_id=public_id, body=record))
+    from app.models import Notification
+
+    hr_users = db.scalars(
+        select(User)
+        .join(Role, Role.id == User.role_id)
+        .where(User.campus_id == actor.campus_id, User.is_active.is_(True), Role.code == "hr")
+    ).all()
+    for user in hr_users:
+        db.add(
+            Notification(
+                campus_id=actor.campus_id,
+                user_id=user.id,
+                title=f"Relieving application {public_id}",
+                body=f"{full_name} ({own.employee_code}) applied for {exit_type}; last working day {last_day.isoformat()}.",
+                entity_type="hr_exit",
+                entity_id=public_id,
+            )
+        )
+    _audit_collection(db, actor, "RELIEVING_APPLIED", "exits", f"{public_id} {own.employee_code}")
+    db.commit()
+    return record
+
+
 def _check_collection(collection: str) -> None:
     if collection not in LIST_COLLECTIONS:
         fail(404, "not_found", "That HR collection does not exist.")

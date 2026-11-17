@@ -1,4 +1,6 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Navigate, Route, Routes as ReactRoutes } from 'react-router-dom'
 import Dashboard from '../Pages/MaintenanceManager/Dashboard/Dashboard'
 import DutyAllotment from '../Pages/MaintenanceManager/DutyAllotment/DutyAllotment'
@@ -42,6 +44,8 @@ const MaintenanceManagerRoutes = () => (
         <Route path="/maintenance-manager/broadcast/view-broadcast/:id" element={<ViewAnnouncement />} />
         <Route path="/maintenance-manager" element={<Navigate to="/maintenance-manager/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/maintenance-manager/dashboard" replace />} />
+        {staffCommonRoutes('/maintenance-manager', 'maintenanceManager', 'Maintenance Manager', { leaveKey: 'maintenancemanager' })}
+        <Route path="/maintenance-manager/audit-observations" element={<AssignedAuditObservations />} />
     </ReactRoutes>
 )
 

@@ -1,18 +1,28 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
-import { Calendar, EllipsisIcon, ChevronLeft, ChevronRight, Plus, Download } from 'lucide-react'
+import { Calendar, EllipsisIcon, Plus, Download } from 'lucide-react'
 import { toast } from 'react-toastify'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
+import ListPagination, { PageSizeSelect } from '../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../Common/useListPagination'
+import { emptyListMessage } from '../../../Common/listPagination'
+import { filterListRows } from '../../../Common/listFiltering'
 import DeleteRequestModal from '../../../Common/CommonComponents/DeleteRequestModal'
+import { canShowDeleteOption } from '../../../Common/CommonComponents/approvalGates'
+import { useAuth } from '../../../context/AuthContext'
 import { deleteVehicle, getVehicles, hydrateVehiclesFromApi, VEHICLE_TYPES } from './vehicleManagementData'
 
 const VehicleManagement = () => {
+    const { role } = useAuth() || {}
+    const showDelete = canShowDeleteOption(role)
     const navigate = useNavigate()
-    const [fromDate, setFromDate] = useState(new Date())
-    const [toDate, setToDate] = useState(new Date())
+    const [fromDate, setFromDate] = useState(null)
+    const [toDate, setToDate] = useState(null)
+    const [search, setSearch] = useState('')
+    const [vehicleType, setVehicleType] = useState('')
     const [exportModal, setExportModal] = useState(false)
     const [deleteModal, setDeleteModal] = useState(false)
     const [pendingDeleteId, setPendingDeleteId] = useState(null)
@@ -23,17 +33,40 @@ const VehicleManagement = () => {
         hydrateVehiclesFromApi().finally(() => setVehicles(getVehicles()))
     }, [])
 
+    const filteredVehicles = useMemo(
+        () => filterListRows(VEHICLES, {
+            search,
+            searchKeys: ['id', 'vehicleNumber', 'vehicleType', 'capacity', 'lastServiceDate', 'driverName'],
+            equals: { vehicleType },
+            fromDate,
+            toDate,
+            dateKeys: ['lastServiceDate'],
+        }),
+        [VEHICLES, search, vehicleType, fromDate, toDate],
+    )
+    const pagination = useListPagination(filteredVehicles, {
+        resetKey: [search, vehicleType, fromDate?.getTime(), toDate?.getTime()].join('|'),
+    })
+
+    const clearFilters = () => {
+        setSearch('')
+        setVehicleType('')
+        setFromDate(null)
+        setToDate(null)
+    }
+
     const openEdit = (vehicleId) => {
         navigate(`/transport-manager/vehicle-management/edit/${vehicleId}`)
     }
 
     const openDelete = (vehicleId) => {
+        if (!showDelete) return
         setPendingDeleteId(vehicleId)
         setDeleteModal(true)
     }
 
     const handleConfirmDelete = async () => {
-        if (!pendingDeleteId || deleting) return
+        if (!showDelete || !pendingDeleteId || deleting) return
         setDeleting(true)
         const result = await deleteVehicle(pendingDeleteId)
         setDeleting(false)
@@ -51,21 +84,18 @@ const VehicleManagement = () => {
         <section>
             <div className='bg-white rounded-2xl shadow-md p-4'>
                 <div className='flex justify-between md:items-center sm:items-stretch md:flex-row sm:flex-col flex-col gap-y-4'>
-                    <button type='button' className='bg-[#515DEF] text-white uppercase text-sm px-6 py-1.5 border border-[#515DEF] rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer'>
+                    <button type='button' onClick={clearFilters} className='bg-[#515DEF] text-white uppercase text-sm px-6 py-1.5 border border-[#515DEF] rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer'>
                         Clear Filters
                     </button>
-                    <select className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full md:max-w-xs sm:max-w-full'>
-                        <option value=''>From Beginning</option>
-                    </select>
                 </div>
                 <div className='grid grid-cols-1 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:mt-8 mt-2'>
                     <div className='flex flex-col gap-y-2'>
                         <label htmlFor='search' className='text-base font-medium text-[#808080]'>Search</label>
-                        <input type='text' id='search' placeholder='Vehicle ID, number, driver...' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full' />
+                        <input type='text' id='search' value={search} onChange={(e) => setSearch(e.target.value)} placeholder='Vehicle ID, number, driver...' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full' />
                     </div>
                     <div className='flex flex-col gap-y-2'>
                         <label htmlFor='vehicle-type-filter' className='text-base font-medium text-[#808080]'>Vehicle Type</label>
-                        <select id='vehicle-type-filter' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'>
+                        <select id='vehicle-type-filter' value={vehicleType} onChange={(e) => setVehicleType(e.target.value)} className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'>
                             <option value=''>All</option>
                             {VEHICLE_TYPES.map((type) => (
                                 <option key={type} value={type}>{type}</option>
@@ -124,16 +154,7 @@ const VehicleManagement = () => {
                         </button>
                     </div>
                 </div>
-                <div className='flex gap-x-2 items-center my-2'>
-                    <select className='px-2 py-1.5 bg-white text-[#515DEF] border border-[#515DEF] rounded-md'>
-                        <option value='10'>10</option>
-                        <option value='20'>20</option>
-                        <option value='30'>30</option>
-                        <option value='40'>40</option>
-                        <option value='50'>50</option>
-                    </select>
-                    <span className='text-sm font-normal text-[#515DEF]'>Entries Per Page</span>
-                </div>
+                <PageSizeSelect pagination={pagination} className='my-2' />
                 <div className='relative overflow-x-auto'>
                     <table className='w-full text-sm text-left rtl:text-right'>
                         <thead className='text-xs bg-[#EDEEF5] whitespace-nowrap rounded-lg'>
@@ -148,7 +169,12 @@ const VehicleManagement = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {VEHICLES.map((vehicle) => (
+                            {filteredVehicles.length === 0 ? (
+                                <tr>
+                                    <td colSpan={7} className='px-2 py-8 text-center text-[#667085]'>{emptyListMessage(VEHICLES.length)}</td>
+                                </tr>
+                            ) : null}
+                            {pagination.rows.map((vehicle) => (
                                 <tr key={vehicle.id} className='border-b text-[#667085] border-[#f2f4f7] hover:bg-[#f2f4f7] rounded-lg'>
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E] rounded-s-lg'>{vehicle.id}</td>
                                     <td className='px-2 py-4'>{vehicle.vehicleNumber}</td>
@@ -171,13 +197,15 @@ const VehicleManagement = () => {
                                             >
                                                 Edit
                                             </button>
-                                            <button
-                                                type='button'
-                                                onClick={() => openDelete(vehicle.id)}
-                                                className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
-                                            >
-                                                Delete
-                                            </button>
+                                            {showDelete ? (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => openDelete(vehicle.id)}
+                                                    className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
+                                                >
+                                                    Delete
+                                                </button>
+                                            ) : null}
                                         </Dropdown>
                                     </td>
                                 </tr>
@@ -187,28 +215,15 @@ const VehicleManagement = () => {
                 </div>
             </div>
 
-            <div className='flex justify-between items-center px-4 mt-4'>
-                <p className='text-sm font-medium text-[#515DEF]'>Showing 1 to {VEHICLES.length} of {VEHICLES.length} entries</p>
-                <div className='flex justify-center gap-x-2 flex-wrap'>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronLeft size={16} />
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                        1
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronRight size={16} />
-                    </button>
-                </div>
-            </div>
+            <ListPagination pagination={pagination} />
 
             <ExportModal
                 exportModal={exportModal}
                 setExportModal={setExportModal}
                 filename='vehiclemanagement'
                 title='VehicleManagement'
-                rows={Array.isArray(VEHICLES) ? VEHICLES : []}
-                exportDescription={<>You are exporting {Array.isArray(VEHICLES) ? VEHICLES.length : 0} record(s).</>}
+                rows={filteredVehicles}
+                exportDescription={<>You are exporting {filteredVehicles.length} record(s).</>}
             />
             <DeleteRequestModal
                 deleteRequestModal={deleteModal}

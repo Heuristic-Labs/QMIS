@@ -10,6 +10,7 @@ import {
 } from './communicationData'
 import {
     canUseCommunicationApi,
+    createGroupConversationApi,
     getConversationApi,
     listConversationsApi,
     listDirectoryApi,
@@ -21,6 +22,7 @@ import { apiMe } from '../../services/authApi'
 import InboxPanel from './Components/InboxPanel'
 import ChatPanel from './Components/ChatPanel'
 import NewMessageModal from './Components/NewMessageModal'
+import ProfilePanel from './Components/ProfilePanel'
 
 const CommunicationPage = ({ roleKey }) => {
     const roleConfig = getCommunicationRoleConfig(roleKey)
@@ -37,6 +39,7 @@ const CommunicationPage = ({ roleKey }) => {
     const [filter, setFilter] = useState('all')
     const [showNewMessage, setShowNewMessage] = useState(false)
     const [directory, setDirectory] = useState([])
+    const [profile, setProfile] = useState({ open: false, person: null })
 
     const selectedId = conversationId || null
 
@@ -188,15 +191,15 @@ const CommunicationPage = ({ roleKey }) => {
                         : [row, ...current],
                 )
                 navigate(`${roleConfig.routeBase}/inbox/${row.id}`)
-                toast.success(`Started conversation with ${contact.name}`)
+                toast.success(`Opened conversation with ${contact.name}`)
                 return row
-            } catch {
-                toast.error('The conversation could not be started.')
+            } catch (err) {
+                toast.error(err?.message || 'The conversation could not be started.')
                 return null
             }
         }
         const existing = conversations.find(
-            (conv) => !conv.deleted && String(conv.participant?.id) === String(contact.id)
+            (conv) => !conv.deleted && !conv.isGroup && String(conv.participant?.id) === String(contact.id)
         )
         setShowNewMessage(false)
         if (existing) {
@@ -231,15 +234,53 @@ const CommunicationPage = ({ roleKey }) => {
         return newConversation
     }
 
-    const createOrOpenMany = async (contacts) => {
+    const createOrOpenMany = async (contacts, title = '') => {
         if (!Array.isArray(contacts) || !contacts.length) return
-        setShowNewMessage(false)
-        let last = null
-        for (const contact of contacts) {
-            last = await createOrOpenConversation(contact)
+        if (contacts.length === 1) {
+            await createOrOpenConversation(contacts[0])
+            return
         }
-        if (last?.id) navigate(`${roleConfig.routeBase}/inbox/${last.id}`)
-        if (contacts.length > 1) toast.success(`Started ${contacts.length} conversations`)
+        setShowNewMessage(false)
+        if (canUseCommunicationApi()) {
+            try {
+                const row = await createGroupConversationApi(
+                    contacts.map((contact) => contact.id),
+                    title,
+                )
+                setConversations((current) => [row, ...current.filter((conv) => conv.id !== row.id)])
+                navigate(`${roleConfig.routeBase}/inbox/${row.id}`)
+                toast.success(`Group created with ${contacts.length} people`)
+            } catch (err) {
+                toast.error(err?.message || 'The group could not be created.')
+            }
+            return
+        }
+        const now = new Date().toISOString()
+        const group = {
+            id: `conv-${Date.now()}-group`,
+            isGroup: true,
+            title: title || contacts.map((contact) => contact.name).join(', '),
+            participant: null,
+            participants: [currentUser, ...contacts],
+            lastMessage: 'Group created',
+            lastMessageAt: now,
+            unreadCount: 0,
+            archived: false,
+            deleted: false,
+            messages: [],
+        }
+        persist([group, ...conversations])
+        navigate(`${roleConfig.routeBase}/inbox/${group.id}`)
+        toast.success(`Group created with ${contacts.length} people`)
+    }
+
+    const openProfile = (person) => setProfile({ open: true, person: person || null })
+
+    const closeProfile = () => setProfile({ open: false, person: null })
+
+    const messageFromProfile = (person) => {
+        closeProfile()
+        createOrOpenConversation(person)
     }
 
     const sendMessage = async ({ text, files = [], replyTo }) => {
@@ -382,6 +423,7 @@ const CommunicationPage = ({ roleKey }) => {
                         filter={filter}
                         onFilterChange={setFilter}
                         loading={loading}
+                        error={error}
                         onRefresh={() => loadConversations(true)}
                         onNewMessage={() => setShowNewMessage(true)}
                         onOpenConversation={openConversation}
@@ -401,17 +443,29 @@ const CommunicationPage = ({ roleKey }) => {
                         }
                         onBack={goToInbox}
                         onSendMessage={sendMessage}
+                        onOpenProfile={openProfile}
                         showBackButton
                     />
                 </div>
             </div>
+
+            {profile.open && (
+                <ProfilePanel
+                    key={`${selectedConversation?.id || 'none'}-${profile.person?.id || 'members'}`}
+                    person={profile.person}
+                    conversation={selectedConversation}
+                    currentUserId={currentUser.id}
+                    onClose={closeProfile}
+                    onMessage={messageFromProfile}
+                />
+            )}
 
             <NewMessageModal
                 open={showNewMessage}
                 onClose={() => setShowNewMessage(false)}
                 currentUserId={currentUser.id}
                 existingParticipantIds={conversations
-                    .filter((c) => !c.deleted)
+                    .filter((c) => !c.deleted && !c.isGroup)
                     .map((c) => c.participant?.id)
                     .filter(Boolean)}
                 onSelect={createOrOpenConversation}

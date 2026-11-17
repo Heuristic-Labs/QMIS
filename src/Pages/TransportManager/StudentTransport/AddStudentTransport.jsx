@@ -44,7 +44,7 @@ const AddStudentTransport = () => {
         const result = await upsertStudentTransport(payload)
         if (result?.success === false) {
             setSaving(false)
-            toast.error(result.message || 'Record saved locally — API push failed.')
+            toast.error(result.message || 'Transport record was not saved — the server did not accept it.')
             return
         }
         const savedRecord = result?.record || payload

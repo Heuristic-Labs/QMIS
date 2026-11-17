@@ -338,7 +338,9 @@ const LessonPlanApprovalListPage = ({ listPath, role }) => {
                 </div>
             </div>
 
-            <ExportModal exportModal={exportModal} setExportModal={setExportModal} exportDescription={exportDescription} />
+            <ExportModal exportModal={exportModal} setExportModal={setExportModal} exportDescription={exportDescription}
+                unavailableReason='Export is not available on this page yet.'
+            />
         </section>
     )
 }

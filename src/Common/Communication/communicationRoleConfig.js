@@ -175,6 +175,71 @@ export const COMMUNICATION_ROLE_CONFIG = {
             avatarColor: '#7C2D12',
         },
     },
+    canteenManager: {
+        roleLabel: 'Canteen Manager',
+        routeBase: '/canteen-manager/communication',
+        currentUser: { id: '', name: 'Canteen Manager', role: 'Canteen Manager', department: 'Canteen Manager', avatarColor: '#515DEF' },
+    },
+    itSupportManager: {
+        roleLabel: 'IT Support Manager',
+        routeBase: '/it-support-manager/communication',
+        currentUser: { id: '', name: 'IT Support Manager', role: 'IT Support Manager', department: 'IT Support Manager', avatarColor: '#515DEF' },
+    },
+    stationeryStoreManager: {
+        roleLabel: 'Store',
+        routeBase: '/stationery-store-manager/communication',
+        currentUser: { id: '', name: 'Store', role: 'Store', department: 'Store', avatarColor: '#515DEF' },
+    },
+    housekeepingManager: {
+        roleLabel: 'Housekeeping Manager',
+        routeBase: '/housekeeping-manager/communication',
+        currentUser: { id: '', name: 'Housekeeping Manager', role: 'Housekeeping Manager', department: 'Housekeeping Manager', avatarColor: '#515DEF' },
+    },
+    maintenanceManager: {
+        roleLabel: 'Maintenance Manager',
+        routeBase: '/maintenance-manager/communication',
+        currentUser: { id: '', name: 'Maintenance Manager', role: 'Maintenance Manager', department: 'Maintenance Manager', avatarColor: '#515DEF' },
+    },
+    transportManager: {
+        roleLabel: 'Transport Manager',
+        routeBase: '/transport-manager/communication',
+        currentUser: { id: '', name: 'Transport Manager', role: 'Transport Manager', department: 'Transport Manager', avatarColor: '#515DEF' },
+    },
+    jointDirector: {
+        roleLabel: 'Joint Director',
+        routeBase: '/joint-director/communication',
+        currentUser: { id: '', name: 'Joint Director', role: 'Joint Director', department: 'Joint Director', avatarColor: '#515DEF' },
+    },
+    jointDirectorAssistant: {
+        roleLabel: 'Joint Director Assistant',
+        routeBase: '/joint-director-assistant/communication',
+        currentUser: { id: '', name: 'Joint Director Assistant', role: 'Joint Director Assistant', department: 'Joint Director Assistant', avatarColor: '#515DEF' },
+    },
+    hr: {
+        roleLabel: 'HR',
+        routeBase: '/hr/communication',
+        currentUser: { id: '', name: 'HR', role: 'HR', department: 'HR', avatarColor: '#515DEF' },
+    },
+    accountHead: {
+        roleLabel: 'Finance',
+        routeBase: '/account-head/communication',
+        currentUser: { id: '', name: 'Finance', role: 'Finance', department: 'Finance', avatarColor: '#515DEF' },
+    },
+    fileRoom: {
+        roleLabel: 'File Room',
+        routeBase: '/file-room/communication',
+        currentUser: { id: '', name: 'File Room', role: 'File Room', department: 'File Room', avatarColor: '#515DEF' },
+    },
+    cctvRoom: {
+        roleLabel: 'CCTV Room',
+        routeBase: '/cctv-room/communication',
+        currentUser: { id: '', name: 'CCTV Room', role: 'CCTV Room', department: 'CCTV Room', avatarColor: '#515DEF' },
+    },
+    driver: {
+        roleLabel: 'Driver',
+        routeBase: '/driver/communication',
+        currentUser: { id: '', name: 'Driver', role: 'Driver', department: 'Driver', avatarColor: '#515DEF' },
+    },
 }
 
 export const getCommunicationRoleConfig = (roleKey) =>

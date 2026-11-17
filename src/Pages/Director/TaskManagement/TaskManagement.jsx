@@ -137,7 +137,8 @@ const TaskManagement = () => {
                 setExportModal={setExportModal}
                 filename="director-tasks"
                 title="Director Task Management"
-                rows={ASSIGNED_TASKS}
+                rows={[]}
+                unavailableReason='This page shows sample data, not live school records, so it cannot be exported.'
                 exportDescription={<>You are exporting {ASSIGNED_TASKS.length} assigned task(s).</>}
             />
             <EditRequestModal editRequestModal={editRequestModal} setEditRequestModal={setEditRequestModal} />

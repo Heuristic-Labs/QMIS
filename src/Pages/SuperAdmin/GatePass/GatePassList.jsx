@@ -7,18 +7,21 @@ import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import {
     PASS_CATEGORIES,
-    ROUTE_BASE,
     filterGatePasses,
     getAllGatePasses,
+    getGatePassRouteBase,
     getGatePassStatusOptions,
     hydrateAllGatePassesFromApi,
     passCategoryBadgeColor,
     statusBadgeColor,
 } from './gatePassData'
+import { frontOfficeApiOn } from '../../FrontOffice/frontOfficeStore'
 
 const GatePassList = () => {
-    const [records, setRecords] = useState(() => getAllGatePasses())
+    const routeBase = getGatePassRouteBase()
+    const [records, setRecords] = useState(() => (frontOfficeApiOn() ? [] : getAllGatePasses()))
     const [loading, setLoading] = useState(true)
+    const [loadError, setLoadError] = useState('')
     const [fromDate, setFromDate] = useState(null)
     const [toDate, setToDate] = useState(null)
     const [search, setSearch] = useState('')
@@ -28,13 +31,18 @@ const GatePassList = () => {
 
     useEffect(() => {
         let active = true
-        setLoading(true)
         hydrateAllGatePassesFromApi()
             .then((rows) => {
-                if (active) setRecords(rows)
+                if (active) {
+                    setRecords(rows)
+                    setLoadError('')
+                }
             })
-            .catch(() => {
-                if (active) setRecords(getAllGatePasses())
+            .catch((error) => {
+                if (active) {
+                    setRecords([])
+                    setLoadError(error?.message || 'Could not load gate passes.')
+                }
             })
             .finally(() => {
                 if (active) setLoading(false)
@@ -47,8 +55,8 @@ const GatePassList = () => {
     const statusOptions = useMemo(() => getGatePassStatusOptions(records), [records])
 
     const filteredRecords = useMemo(
-        () => filterGatePasses(records, { search, status, passCategory }),
-        [records, search, status, passCategory],
+        () => filterGatePasses(records, { search, status, passCategory, fromDate, toDate }),
+        [records, search, status, passCategory, fromDate, toDate],
     )
 
     const clearFilters = () => {
@@ -183,6 +191,12 @@ const GatePassList = () => {
                                         Loading gate passes…
                                     </td>
                                 </tr>
+                            ) : loadError ? (
+                                <tr>
+                                    <td colSpan={8} className='px-2 py-8 text-center text-[#B42318]'>
+                                        {loadError}
+                                    </td>
+                                </tr>
                             ) : filteredRecords.length === 0 ? (
                                 <tr>
                                     <td colSpan={8} className='px-2 py-8 text-center text-[#667085]'>
@@ -210,7 +224,7 @@ const GatePassList = () => {
                                         <td className='px-2 py-4 text-center rounded-e-lg'>
                                             <Dropdown buttonContent={<EllipsisIcon size={16} className='text-black' />}>
                                                 <NavLink
-                                                    to={`${ROUTE_BASE}/view/${record.id}`}
+                                                    to={`${routeBase}/view/${record.id}`}
                                                     className='block w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
                                                 >
                                                     View

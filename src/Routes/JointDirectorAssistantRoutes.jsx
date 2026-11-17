@@ -1,4 +1,7 @@
 import React from 'react'
+import GatePassList from '../Pages/SuperAdmin/GatePass/GatePassList'
+import ViewGatePass from '../Pages/SuperAdmin/GatePass/ViewGatePass'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/JointDirectorAssistant/Dashboard/Dashboard'
 import { TaskManagementRoutes } from '../Common/TaskManagement/TaskManagementRoutes'
@@ -37,6 +40,9 @@ const JointDirectorAssistantRoutes = () => {
             <Route path="/joint-director-assistant/broadcast/add-broadcast" element={<AddAnnouncement />} />
             <Route path="/joint-director-assistant/broadcast/view-broadcast/:id" element={<ViewAnnouncement />} />
             <Route path="*" element={<Navigate to="/joint-director-assistant/dashboard" replace />} />
+            <Route path="/joint-director-assistant/gate-pass" element={<GatePassList />} />
+            <Route path="/joint-director-assistant/gate-pass/view/:id" element={<ViewGatePass />} />
+            {staffCommonRoutes('/joint-director-assistant', 'jointDirectorAssistant', 'Joint Director Assistant', { leaveKey: 'jointdirectorassistant' })}
         </ReactRoutes>
     )
 }

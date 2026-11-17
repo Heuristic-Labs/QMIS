@@ -147,7 +147,7 @@ const AddVehicleModal = ({ isOpen, onClose }) => {
         const persist = await flushFinanceToApi({ transportFleet: next })
         setSaving(false)
         if (persist?.success === false) {
-            toast.error(persist.message || 'Vehicle saved locally — API push failed.')
+            toast.error(persist.message || 'Vehicle was not saved — the finance server did not accept it.')
         } else {
             toast.success(persist?.api ? 'Vehicle saved to finance API.' : 'Vehicle added to fleet register.')
         }

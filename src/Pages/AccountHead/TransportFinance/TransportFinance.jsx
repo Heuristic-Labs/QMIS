@@ -80,7 +80,9 @@ const TransportFinance = () => {
             {activeTab === 'fuel-expense-claims' && <FuelExpenseClaimsTab />}
             {activeTab === 'staff-salaries' && <StaffSalariesTab />}
 
-            <ExportModal exportModal={exportModal} setExportModal={setExportModal} />
+            <ExportModal exportModal={exportModal} setExportModal={setExportModal}
+                unavailableReason='Export is not available on this page yet.'
+            />
             <AddVehicleModal isOpen={addVehicleModal} onClose={() => setAddVehicleModal(false)} />
             <LogDamageModal isOpen={logDamageModal} onClose={() => setLogDamageModal(false)} />
         </section>

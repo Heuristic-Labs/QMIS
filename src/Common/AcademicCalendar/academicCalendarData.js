@@ -223,6 +223,23 @@ export const ACADEMIC_CALENDAR_ROLE_CONFIG = {
     parent: { roleLabel: 'Parent', routeBase: '/parent/academic-calendar', pageTitle: 'Calendar' },
     teacher: { roleLabel: 'Teacher', routeBase: '/teacher/academic-calendar', pageTitle: 'Calendar' },
     coordinator: { roleLabel: 'Coordinator', routeBase: '/coordinator/academic-calendar', pageTitle: 'Calendar' },
+    canteenManager: { roleLabel: 'Canteen Manager', routeBase: '/canteen-manager/academic-calendar', pageTitle: 'Calendar' },
+    itSupportManager: { roleLabel: 'IT Support Manager', routeBase: '/it-support-manager/academic-calendar', pageTitle: 'Calendar' },
+    stationeryStoreManager: { roleLabel: 'Store', routeBase: '/stationery-store-manager/academic-calendar', pageTitle: 'Calendar' },
+    housekeepingManager: { roleLabel: 'Housekeeping Manager', routeBase: '/housekeeping-manager/academic-calendar', pageTitle: 'Calendar' },
+    maintenanceManager: { roleLabel: 'Maintenance Manager', routeBase: '/maintenance-manager/academic-calendar', pageTitle: 'Calendar' },
+    transportManager: { roleLabel: 'Transport Manager', routeBase: '/transport-manager/academic-calendar', pageTitle: 'Calendar' },
+    jointDirector: { roleLabel: 'Joint Director', routeBase: '/joint-director/academic-calendar', pageTitle: 'Calendar' },
+    jointDirectorAssistant: { roleLabel: 'Joint Director Assistant', routeBase: '/joint-director-assistant/academic-calendar', pageTitle: 'Calendar' },
+    jointDirectorAudit: { roleLabel: 'Joint Director Audit', routeBase: '/joint-director-audit/academic-calendar', pageTitle: 'Calendar' },
+    processAuditor: { roleLabel: 'Process Auditor', routeBase: '/process-auditor/academic-calendar', pageTitle: 'Calendar' },
+    qualityAuditor: { roleLabel: 'Quality Auditor', routeBase: '/quality-auditor/academic-calendar', pageTitle: 'Calendar' },
+    hr: { roleLabel: 'HR', routeBase: '/hr/academic-calendar', pageTitle: 'Calendar' },
+    accountHead: { roleLabel: 'Finance', routeBase: '/account-head/academic-calendar', pageTitle: 'Calendar' },
+    fileRoom: { roleLabel: 'File Room', routeBase: '/file-room/academic-calendar', pageTitle: 'Calendar' },
+    cctvRoom: { roleLabel: 'CCTV Room', routeBase: '/cctv-room/academic-calendar', pageTitle: 'Calendar' },
+    driver: { roleLabel: 'Driver', routeBase: '/driver/academic-calendar', pageTitle: 'Calendar' },
+    pro: { roleLabel: 'PRO', routeBase: '/pro/academic-calendar', pageTitle: 'Calendar' },
 }
 
 export const getAcademicCalendarRoleConfig = (roleKey) =>

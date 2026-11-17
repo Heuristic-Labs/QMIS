@@ -10,6 +10,28 @@ import {
 const STORAGE_KEY = 'goods-received-pass-front-office'
 const GR_COUNTER_KEY = 'goods-received-pass-gr-counter'
 
+/**
+ * Shared Goods Received Pass routes for Front Office + Stationery Store Manager.
+ * Store has list + view routes only; add/edit are null until those routes are mounted.
+ */
+export const getGoodsReceivedPassPaths = () => {
+    const path = typeof window !== 'undefined' ? String(window.location.pathname || '') : ''
+    if (path.startsWith('/stationery-store-manager')) {
+        return {
+            list: '/stationery-store-manager/goods-received-pass',
+            add: '/stationery-store-manager/goods-received-pass/add',
+            view: (id) => `/stationery-store-manager/goods-received-pass/view/${id}`,
+            edit: (id) => `/stationery-store-manager/goods-received-pass/edit/${id}`,
+        }
+    }
+    return {
+        list: '/front-office/goods-received-pass-list',
+        add: '/front-office/add-goods-received-pass',
+        view: (id) => `/front-office/goods-received-pass/view/${id}`,
+        edit: (id) => `/front-office/goods-received-pass/edit/${id}`,
+    }
+}
+
 export const PAYMENT_TYPES = ['CASH', 'CREDIT']
 
 export const SIGNATORY_ROLES = [
@@ -158,6 +180,14 @@ export const saveGoodsReceivedPasses = (records) => {
 
 export const getGoodsReceivedPassById = (id) =>
     getGoodsReceivedPasses().find((record) => record.id === id) ?? null
+
+/** Cache first; in API mode fetch the collection when the record is not cached yet (direct links). */
+export const loadGoodsReceivedPassById = async (id) => {
+    const cached = getGoodsReceivedPassById(id)
+    if (cached || !frontOfficeApiOn()) return cached
+    const rows = await hydrateGoodsReceivedPassesFromApi()
+    return rows.find((record) => record.id === id) ?? null
+}
 
 export const addGoodsReceivedPass = async (payload) => {
     const grNo = frontOfficeApiOn() ? undefined : generateGrNo()

@@ -30,8 +30,8 @@ import Subjects from '../Pages/Admin/Subjects/Subjects'
 import AddSubjects from '../Pages/Admin/Subjects/AddSubjects'
 import BookList from '../Pages/Admin/LibraryDetails/BookList/BookList'
 import AddBooks from '../Pages/Admin/LibraryDetails/BookList/AddBooks'
-import IssuedBooks from '../Pages/Admin/LibraryDetails/IssuedBooks/IssuedBooks'
-import AddIssueBook from '../Pages/Admin/LibraryDetails/IssuedBooks/AddIssueBook'
+import IssuedBooks from '../Pages/Librarian/IssuedBooks/IssuedBooks'
+import AddIssueBook from '../Pages/Librarian/IssuedBooks/AddIssueBook'
 import ClassFeeDetails from '../Pages/Admin/Students/ClassFeeDetails/ClassFeeDetails'
 import AddClassFeeDetails from '../Pages/Admin/Students/ClassFeeDetails/AddClassFeeDetails'
 import StudentDocuments from '../Pages/Admin/Documents/StudentDocuments/StudentDocuments'
@@ -172,8 +172,8 @@ const AdminRoutes = () => {
 
             <Route path="/admin/library-details/book-list" element={<BookList />} />
             <Route path="/admin/library-details/add-book" element={<AddBooks />} />
-            <Route path="/admin/library-details/issued-book" element={<IssuedBooks />} />
-            <Route path="/admin/library-details/add-issued-book" element={<AddIssueBook />} />
+            <Route path="/admin/library-details/issued-book" element={<IssuedBooks addPath="/admin/library-details/add-issued-book" />} />
+            <Route path="/admin/library-details/add-issued-book" element={<AddIssueBook listPath="/admin/library-details/issued-book" />} />
 
             {/* Student */}
 

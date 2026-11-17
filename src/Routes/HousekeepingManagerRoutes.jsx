@@ -1,4 +1,6 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/HousekeepingManager/Dashboard/Dashboard'
 import { TaskManagementRoutes } from '../Common/TaskManagement/TaskManagementRoutes'
@@ -68,6 +70,8 @@ const HousekeepingManagerRoutes = () => {
                 )}
             />
             <Route path="*" element={<Navigate to="/housekeeping-manager/dashboard" replace />} />
+            {staffCommonRoutes('/housekeeping-manager', 'housekeepingManager', 'Housekeeping Manager', { leaveKey: 'housekeepingmanager' })}
+            <Route path="/housekeeping-manager/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

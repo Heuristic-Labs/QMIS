@@ -6,6 +6,7 @@ import {
 } from '../../../Common/RBAC/academicsCatalogData'
 import {
     canUseAcademicsApi,
+    deleteAcademicsRecordApi,
     listAcademicsCollectionApi,
     replaceAcademicsCollectionApi,
     stripAcademicsMeta,
@@ -621,6 +622,13 @@ export const addClassTimetable = async (payload) => {
     return { success: true, record }
 }
 
+// <input type="time"> only renders "HH:MM"; older rows may hold "09:00 AM".
+const toTimeInputValue = (value) => {
+    const mins = slotStartMinutes(value)
+    if (mins === Number.MAX_SAFE_INTEGER) return String(value || '')
+    return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+}
+
 export const classRecordToForm = (record) => {
     if (!record) return defaultClassTimetableForm()
     return {
@@ -631,7 +639,12 @@ export const classRecordToForm = (record) => {
         ownerTeacherName: record.ownerTeacherName || '',
         ownerTeacherEmail: record.ownerTeacherEmail || '',
         timelines: Array.isArray(record.timelines) && record.timelines.length
-            ? record.timelines.map((row) => ({ ...createTimelineRow(), ...row }))
+            ? record.timelines.map((row) => ({
+                ...createTimelineRow(),
+                ...row,
+                startTime: toTimeInputValue(row.startTime),
+                endTime: toTimeInputValue(row.endTime),
+            }))
             : [createTimelineRow()],
     }
 }
@@ -670,6 +683,34 @@ export const updateClassTimetable = async (id, payload) => {
         return { success: false, errors: saved.errors || ['Save failed.'], record: null }
     }
     return { success: true, record: updated }
+}
+
+/** Principal / Admin / Director delete; the server returns 403 for other roles and audits the removal. */
+export const deleteClassTimetable = async (id) => {
+    const key = String(id || '')
+    if (!key) return { success: false, errors: ['Class timetable not found.'] }
+    if (usesApiMemory()) {
+        if (!canSaveClassTimetables()) {
+            return {
+                success: false,
+                errors: [getTimetableHydrateError() || 'Wait for class timetables to finish loading before deleting.'],
+            }
+        }
+        timetableSaveInFlight = true
+        try {
+            await deleteAcademicsRecordApi('class-timetables', key)
+        } catch (error) {
+            timetableSaveInFlight = false
+            return { success: false, errors: [error?.message || 'Could not delete the class timetable.'] }
+        }
+        timetableSaveInFlight = false
+        await hydrateClassTimetablesFromApi({ force: true })
+        return { success: true }
+    }
+    const next = getClassTimetables().filter((item) => String(item.id) !== key)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+    emitUpdated()
+    return { success: true }
 }
 
 // "09:00", "9:00 AM", "01:30 PM" → minutes since midnight (unparseable sorts last).

@@ -27,6 +27,17 @@ _TRANSPORT_FEE_ROLES = {
     "superadmin",
     "managing_director",
 }
+# Desk collection records money received in person, so only the Finance desk may do it. Admin, Super Admin
+# and the Managing Director hold every permission code but are not the collecting desk.
+DESK_COLLECTOR_ROLES = {"accounthead", "financemanager", "finance_assistant", "accountassistant"}
+_PAYMENT_INTENT_COLLECTION = "payment-intent"
+_LEDGER_STATUS_FOR_CHEQUE = {
+    "CLEARED": "Issued",
+    "BOUNCED": "Bounced",
+    "CANCELLED": "Cancelled",
+    "RECEIVED": "Held",
+    "PDC": "Held",
+}
 
 
 def _now() -> str:
@@ -331,7 +342,132 @@ def _seq(data: dict) -> dict:
 
 
 def _save(db: Session, actor: User, data: dict) -> dict:
-    return fin.save_state(db, actor, {"data": data})
+    return fin.save_state(db, actor, {"data": data}, server_authored=True)
+
+
+def _require_desk_collector(db: Session, actor: User) -> str:
+    code = role_code_for(db, actor)
+    if code not in DESK_COLLECTOR_ROLES:
+        fail(403, "forbidden", "Only the Finance desk (Account Head, Finance Manager or Account Assistant) can record fee payments.")
+    return code
+
+
+def _receipt_source(db: Session | None, actor: User | None, channel: str, **extra) -> dict:
+    return {
+        "channel": channel,
+        "verifiedBy": "server",
+        "recordedByUserId": str(actor.id) if actor is not None else "",
+        "recordedByEmail": (actor.email or "") if actor is not None else "",
+        "recordedByRole": role_code_for(db, actor) if (db is not None and actor is not None) else "",
+        "recordedAt": _now(),
+        **{key: value for key, value in extra.items() if value is not None},
+    }
+
+
+def _ledger_row(db: Session, campus_id, receipt_id: str) -> FinanceRecord | None:
+    return db.scalar(
+        select(FinanceRecord).where(
+            FinanceRecord.campus_id == campus_id,
+            FinanceRecord.collection == fin.RECEIPT_LEDGER_COLLECTION,
+            FinanceRecord.public_id == receipt_id,
+        )
+    )
+
+
+def _record_receipt_ledger(db: Session, campus_id, receipt: dict, *, actor_id=None) -> None:
+    """Server-only copy of an issued receipt (committed with the snapshot save that follows)."""
+    receipt_id = str(receipt.get("id") or "")
+    if not receipt_id or _ledger_row(db, campus_id, receipt_id) is not None:
+        return
+    body = {
+        "receiptId": receipt_id,
+        "receiptNo": receipt.get("receiptNo"),
+        "studentId": str(receipt.get("studentId") or ""),
+        "admissionNo": str(receipt.get("admissionNo") or ""),
+        "feeHeads": list(receipt.get("feeHeads") or []),
+        "amountPaid": float(receipt.get("amountPaid") or 0),
+        "paymentMode": receipt.get("paymentMode"),
+        "paymentDate": receipt.get("paymentDate"),
+        "status": receipt.get("status"),
+        "transactionId": receipt.get("transactionId"),
+        "installmentIds": list(receipt.get("installmentIds") or []),
+        "source": dict(receipt.get("receiptSource") or {}),
+    }
+    db.add(FinanceRecord(campus_id=campus_id, collection=fin.RECEIPT_LEDGER_COLLECTION, public_id=receipt_id, body=body))
+    source = body["source"]
+    write_audit(
+        db,
+        action="FEE_RECEIPT_ISSUED",
+        entity_type="fee_receipt",
+        entity_id=str(receipt.get("receiptNo") or receipt_id),
+        actor_id=actor_id,
+        campus_id=campus_id,
+        details=(
+            f"channel={source.get('channel')};amount={body['amountPaid']:.2f};status={body['status']};"
+            f"student={body['studentId']};by={source.get('recordedByEmail') or source.get('recordedBy') or ''}"
+        ),
+    )
+
+
+def _set_ledger_status(db: Session, campus_id, receipt_id: str, status: str, *, by: str) -> None:
+    row = _ledger_row(db, campus_id, receipt_id)
+    if row is None:
+        return
+    body = dict(row.body or {})
+    history = list(body.get("statusHistory") or [])
+    history.append({"from": body.get("status"), "to": status, "at": _now(), "by": by})
+    body["status"] = status
+    body["statusHistory"] = history
+    row.body = body
+    flag_modified(row, "body")
+
+
+def _payment_intent(db: Session, campus_id, reference: str) -> FinanceRecord | None:
+    if not reference:
+        return None
+    return db.scalar(
+        select(FinanceRecord).where(
+            FinanceRecord.campus_id == campus_id,
+            FinanceRecord.collection == _PAYMENT_INTENT_COLLECTION,
+            FinanceRecord.public_id == reference,
+        )
+    )
+
+
+def _mark_intent_paid(intent: FinanceRecord, link: dict, settled: dict | None) -> None:
+    body = dict(intent.body or {})
+    body.update(
+        {
+            "status": "PAID",
+            "paidAt": link.get("paidAt") or _now(),
+            "providerPaymentId": link.get("providerPaymentId"),
+            "confirmedVia": link.get("confirmedVia"),
+            "receiptId": (settled or {}).get("receipt", {}).get("id"),
+            "receiptNo": (settled or {}).get("receipt", {}).get("receiptNo"),
+        }
+    )
+    intent.body = body
+    flag_modified(intent, "body")
+
+
+def _apply_intent_to_link(link: dict, intent: FinanceRecord) -> dict:
+    """The snapshot link is editable by Finance data saves; the server intent decides what is paid."""
+    body = dict(intent.body or {})
+    link["studentId"] = body.get("studentId")
+    link["amount"] = float(body.get("amount") or 0)
+    link["installmentIds"] = list(body.get("installmentIds") or [])
+    link["gateway"] = body.get("gateway") or link.get("gateway")
+    link["providerOrderId"] = body.get("providerOrderId")
+    return body
+
+
+def _amount_matches(paise, amount: float) -> bool:
+    if paise in (None, ""):
+        return True
+    try:
+        return int(paise) == int(round(float(amount) * 100))
+    except (TypeError, ValueError):
+        return False
 
 
 def _parse_iso_date(value) -> date | None:
@@ -431,47 +567,26 @@ def _live_payable(row: dict, fine_rules: list | None, as_of: date | None = None)
 
 
 def pay_my_fees(db: Session, actor: User, payload: dict) -> dict:
-    """
-    Parent/student self-service payment for linked children / self only.
-    Reuses collect_payment, then returns a scoped my-fees snapshot for the portal.
-    """
-    from app.deps import role_code_for
+    """Parent/student portal payments settle only through the payment gateway.
 
+    A portal request saying "paid by UPI" is not proof of payment, so this route never issues a receipt;
+    the portal uses gateway-intent and gateway-confirm (signature or provider verified) instead.
+    """
     code = role_code_for(db, actor)
     if code not in {"parent", "student"}:
         fail(403, "forbidden", "Parent or student role required.")
-
     student_id = str(payload.get("studentId") or "")
     allowed = fin._child_student_ids_for_actor(db, actor)
     if not student_id or student_id not in allowed:
         fail(403, "forbidden", "You can only pay fees for your linked student.")
-
-    mode = str(payload.get("paymentMode") or "UPI").upper()
-    # Desk cash/cheque collection stays with Account Head; portal pays online-style modes.
-    if mode in {"CASH", "CHEQUE"}:
-        fail(400, "validation_error", "Use UPI, card, or payment gateway for online fee payment.")
-
-    result = collect_payment(
-        db,
-        actor,
-        {
-            **payload,
-            "studentId": student_id,
-            "paymentMode": mode,
-            "collectedBy": payload.get("collectedBy") or actor.email,
-            "narration": payload.get("narration") or f"Online fee payment — {actor.email}",
-        },
+    fail(
+        403,
+        "gateway_required",
+        "Online fee payments must go through the payment gateway so the payment can be verified.",
     )
-    scoped = fin.get_my_fees(db, actor)
-    return {
-        "success": True,
-        "transaction": result.get("transaction"),
-        "receipt": result.get("receipt"),
-        "state": scoped,
-    }
 
 
-def _apply_collection(data: dict, payload: dict, *, actor_email: str) -> tuple[dict, dict]:
+def _apply_collection(data: dict, payload: dict, *, actor_email: str, source: dict) -> tuple[dict, dict]:
     """Apply one fee collection to the snapshot ``data`` in place; returns (transaction, receipt)."""
     students = list(data.get("students") or [])
     installments = list(data.get("installments") or [])
@@ -532,6 +647,10 @@ def _apply_collection(data: dict, payload: dict, *, actor_email: str) -> tuple[d
     pay_ref = details.get("paymentReference") or f"PAY-{seq['pay']:04d}"
     txn_no = f"TXN-{seq['txn']:04d}"
     voucher_no = f"JV-{seq['voucher']:04d}"
+    # The sequence is part of the editable snapshot; never hand out a receipt number twice.
+    used_receipt_numbers = {str(row.get("receiptNo") or "") for row in receipts if isinstance(row, dict)}
+    while f"REC-{seq['rec']:04d}" in used_receipt_numbers:
+        seq["rec"] += 1
     receipt_no = f"REC-{seq['rec']:04d}"
     holds = mode == "CHEQUE"
     status = "PENDING_CLEARANCE" if holds else "POSTED"
@@ -584,6 +703,7 @@ def _apply_collection(data: dict, payload: dict, *, actor_email: str) -> tuple[d
         "id": f"RCP-{txn_id}",
         "receiptNo": receipt_no,
         "studentId": student_id,
+        "admissionNo": student.get("admissionNo") or student.get("admissionNumber") or "",
         "academicYear": student.get("academicYear") or "",
         "paymentDate": iso_date,
         "feeHeads": fee_heads,
@@ -596,6 +716,7 @@ def _apply_collection(data: dict, payload: dict, *, actor_email: str) -> tuple[d
         "installmentIds": transaction["installmentIds"],
         "reprintCount": 0,
         "collectedBy": transaction["createdBy"],
+        "receiptSource": source,
     }
     receipts.insert(0, receipt)
 
@@ -714,9 +835,12 @@ def _notify_fee_paid(db: Session, campus_id, student_id, receipt: dict) -> None:
 
 
 def collect_payment(db: Session, actor: User, payload: dict) -> dict:
+    _require_desk_collector(db, actor)
     state = fin.get_state(db, actor)
     data = dict(state["data"])
-    transaction, receipt = _apply_collection(data, payload, actor_email=actor.email)
+    source = _receipt_source(db, actor, "desk_collection", paymentMode=payload.get("paymentMode") or "CASH")
+    transaction, receipt = _apply_collection(data, payload, actor_email=actor.email, source=source)
+    _record_receipt_ledger(db, actor.campus_id, receipt, actor_id=actor.id)
     saved = _save(db, actor, data)
     if transaction.get("status") == "POSTED":
         _notify_fee_paid(db, actor.campus_id, transaction.get("studentId"), receipt)
@@ -724,6 +848,7 @@ def collect_payment(db: Session, actor: User, payload: dict) -> dict:
 
 
 def settle_cheque(db: Session, actor: User, payload: dict) -> dict:
+    _require_desk_collector(db, actor)
     state = fin.get_state(db, actor)
     data = dict(state["data"])
     cheques = list(data.get("cheques") or [])
@@ -791,6 +916,12 @@ def settle_cheque(db: Session, actor: User, payload: dict) -> dict:
             "reason": payload.get("reason"),
         },
     )
+    if old != next_status:
+        for receipt in receipts:
+            if receipt.get("transactionId") == cheque.get("transactionId"):
+                _set_ledger_status(
+                    db, actor.campus_id, str(receipt.get("id") or ""), _LEDGER_STATUS_FOR_CHEQUE[next_status], by=actor.email
+                )
     data["cheques"] = cheques
     data["transactions"] = transactions
     data["receipts"] = receipts
@@ -1017,8 +1148,15 @@ def create_gateway_intent(db: Session, actor: User, payload: dict) -> dict:
     seq = _seq(data)
     seq["link"] += 1
     reference = f"PAY-{seq['link']:04d}"
-    amount = float(payload.get("amount") or 0)
-    if amount < 1:
+    # The sequence lives in the editable snapshot, so skip any reference the server already used.
+    while _payment_intent(db, actor.campus_id, reference) is not None:
+        seq["link"] += 1
+        reference = f"PAY-{seq['link']:04d}"
+    try:
+        amount = float(payload.get("amount") or 0)
+    except (TypeError, ValueError):
+        fail(400, "validation_error", "Amount must be a number.")
+    if not math.isfinite(amount) or amount < 1:
         fail(400, "validation_error", "Amount must be at least ₹1 for online payment.")
     provider = payments.create_payment_intent(
         amount=amount,
@@ -1045,6 +1183,27 @@ def create_gateway_intent(db: Session, actor: User, payload: dict) -> dict:
         "createdAt": _now(),
     }
     links.insert(0, link)
+    db.add(
+        FinanceRecord(
+            campus_id=actor.campus_id,
+            collection=_PAYMENT_INTENT_COLLECTION,
+            public_id=reference,
+            body={
+                "reference": reference,
+                "linkId": link["id"],
+                "studentId": link["studentId"],
+                "amount": amount,
+                "installmentIds": list(link["installmentIds"]),
+                "gateway": link["gateway"],
+                "providerOrderId": link.get("providerOrderId"),
+                "status": "OPEN",
+                "createdByUserId": str(actor.id),
+                "createdByEmail": actor.email or "",
+                "createdByRole": role_code_for(db, actor),
+                "createdAt": link["createdAt"],
+            },
+        )
+    )
     audit.insert(
         0,
         {
@@ -1066,7 +1225,7 @@ def create_gateway_intent(db: Session, actor: User, payload: dict) -> dict:
     return {"success": True, "intent": link, "state": out_state}
 
 
-def _settle_gateway_link(data: dict, link: dict, *, actor_email: str) -> dict | None:
+def _settle_gateway_link(data: dict, link: dict, *, actor_email: str, source: dict) -> dict | None:
     """Turn a verified gateway payment into a fee collection (instalments, receipt, books) once.
 
     The link amount is applied to its instalments in order, capped at each live balance. Anything
@@ -1124,6 +1283,7 @@ def _settle_gateway_link(data: dict, link: dict, *, actor_email: str) -> dict | 
             "narration": f"Online payment {link.get('reference')}",
         },
         actor_email=actor_email,
+        source=source,
     )
     link["settledTransactionId"] = transaction["id"]
     link["receiptNo"] = receipt["receiptNo"]
@@ -1155,8 +1315,12 @@ def confirm_gateway_payment(db: Session, actor: User, payload: dict) -> dict:
     link = next((row for row in links if row.get("reference") == reference or row.get("id") == payload.get("linkId")), None)
     if link is None:
         fail(404, "not_found", "Payment link not found.")
+    intent = _payment_intent(db, actor.campus_id, str(link.get("reference") or ""))
+    if intent is None:
+        fail(409, "unknown_payment_intent", "This payment link was not created by the payment service, so it cannot be confirmed.")
+    intent_body = _apply_intent_to_link(link, intent)
     _assert_gateway_student_access(db, actor, str(link.get("studentId") or ""))
-    if str(link.get("status") or "").upper() == "PAID":
+    if str(intent_body.get("status") or "").upper() == "PAID" or str(link.get("status") or "").upper() == "PAID":
         # Portal actors get a scoped snapshot so the UI can refresh balances.
         code = role_code_for(db, actor)
         out_state = fin.get_my_fees(db, actor) if code in {"parent", "student"} else state
@@ -1177,7 +1341,9 @@ def confirm_gateway_payment(db: Session, actor: User, payload: dict) -> dict:
         link["confirmedVia"] = "stub"
         link["providerPaymentId"] = payload.get("stubToken") or payments.stub_confirm_token()
     elif gateway == "razorpay":
-        order_id = payload.get("razorpay_order_id") or link.get("providerOrderId")
+        order_id = link.get("providerOrderId")
+        if payload.get("razorpay_order_id") and payload.get("razorpay_order_id") != order_id:
+            fail(400, "order_mismatch", "This payment belongs to a different payment order.")
         payment_id = payload.get("razorpay_payment_id")
         signature = payload.get("razorpay_signature")
         sync_from_provider = bool(payload.get("syncFromProvider"))
@@ -1242,6 +1408,8 @@ def confirm_gateway_payment(db: Session, actor: User, payload: dict) -> dict:
                     "payment_pending",
                     "No captured Razorpay payment found for this order yet. Wait a moment and retry sync.",
                 )
+            if not _amount_matches(captured.get("amount"), link["amount"]):
+                fail(409, "amount_mismatch", "The captured payment amount does not match this payment order.")
             link["providerPaymentId"] = captured.get("id")
             link["confirmedVia"] = "provider_sync"
         else:
@@ -1266,7 +1434,20 @@ def confirm_gateway_payment(db: Session, actor: User, payload: dict) -> dict:
     )
     data["paymentLinks"] = links
     data["auditLog"] = audit
-    settled = _settle_gateway_link(data, link, actor_email=actor.email)
+    source = _receipt_source(
+        db,
+        actor,
+        "online_gateway",
+        gateway=gateway,
+        confirmedVia=link.get("confirmedVia"),
+        providerPaymentId=link.get("providerPaymentId"),
+        providerOrderId=link.get("providerOrderId"),
+        paymentReference=link.get("reference"),
+    )
+    settled = _settle_gateway_link(data, link, actor_email=actor.email, source=source)
+    if settled:
+        _record_receipt_ledger(db, actor.campus_id, settled["receipt"], actor_id=actor.id)
+    _mark_intent_paid(intent, link, settled)
     write_audit(
         db,
         action="PAYMENT_GATEWAY_CONFIRMED",
@@ -1309,14 +1490,30 @@ def apply_razorpay_webhook(db: Session, *, raw_body: bytes, signature: str, payl
     if not order_id:
         fail(400, "validation_error", "Webhook payment entity missing order_id.")
 
-    snapshots = db.scalars(select(FinanceRecord).where(FinanceRecord.collection == "snapshot")).all()
+    intents = db.scalars(select(FinanceRecord).where(FinanceRecord.collection == _PAYMENT_INTENT_COLLECTION)).all()
+    intent = next((item for item in intents if str((item.body or {}).get("providerOrderId") or "") == order_id), None)
+    if intent is None:
+        fail(404, "not_found", "No payment order created by this school matches this Razorpay order.")
+    if str((intent.body or {}).get("status") or "").upper() == "PAID":
+        return {"success": True, "skipped": True, "reason": "already_paid", "reference": (intent.body or {}).get("reference")}
+    if not _amount_matches(entity.get("amount"), float((intent.body or {}).get("amount") or 0)):
+        fail(409, "amount_mismatch", "The captured payment amount does not match this payment order.")
+
+    snapshots = db.scalars(
+        select(FinanceRecord).where(
+            FinanceRecord.collection == "snapshot",
+            FinanceRecord.campus_id == intent.campus_id,
+        )
+    ).all()
 
     for row in snapshots:
         body = dict(row.body or {})
         links = list(body.get("paymentLinks") or [])
-        link = next((item for item in links if str(item.get("providerOrderId") or "") == order_id), None)
+        reference = str((intent.body or {}).get("reference") or "")
+        link = next((item for item in links if str(item.get("reference") or "") == reference), None)
         if link is None:
             continue
+        _apply_intent_to_link(link, intent)
         if str(link.get("status") or "").upper() == "PAID":
             return {"success": True, "skipped": True, "reason": "already_paid", "reference": link.get("reference")}
         link["status"] = "PAID"
@@ -1339,7 +1536,21 @@ def apply_razorpay_webhook(db: Session, *, raw_body: bytes, signature: str, payl
             },
         )
         body["auditLog"] = audit
-        settled = _settle_gateway_link(body, link, actor_email="razorpay-webhook")
+        source = _receipt_source(
+            None,
+            None,
+            "online_gateway",
+            gateway="razorpay",
+            confirmedVia="webhook",
+            providerPaymentId=link.get("providerPaymentId"),
+            providerOrderId=order_id,
+            paymentReference=link.get("reference"),
+            recordedBy="razorpay-webhook",
+        )
+        settled = _settle_gateway_link(body, link, actor_email="razorpay-webhook", source=source)
+        if settled:
+            _record_receipt_ledger(db, row.campus_id, settled["receipt"])
+        _mark_intent_paid(intent, link, settled)
         row.body = body
         flag_modified(row, "body")
         write_audit(

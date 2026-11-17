@@ -72,7 +72,9 @@ const Collections = () => {
             {activeTab === 'transaction-timeline' && <TransactionTimelineTab />}
             {activeTab === 'cash-flow-trends' && <CashFlowTrendsTab />}
 
-            <ExportModal exportModal={exportModal} setExportModal={setExportModal} />
+            <ExportModal exportModal={exportModal} setExportModal={setExportModal}
+                unavailableReason='Export is not available on this page yet.'
+            />
         </section>
     )
 }

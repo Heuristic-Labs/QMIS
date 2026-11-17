@@ -1,4 +1,5 @@
 import React from 'react'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/ProcessAuditor/Dashboard/Dashboard'
 import MyAudits from '../Pages/ProcessAuditor/AuditManagement/MyAudits/MyAudits'
@@ -68,6 +69,7 @@ const ProcessAuditorRoutes = () => {
             <Route path="/process-auditor/shared-deviations" element={<SharedDeviationsPage />} />
 
             <Route path="*" element={<Navigate to="/process-auditor/dashboard" replace />} />
+            {staffCommonRoutes('/process-auditor', 'processAuditor', 'Process Auditor', { communication: false, leaveKey: 'processauditor' })}
         </ReactRoutes>
     )
 }

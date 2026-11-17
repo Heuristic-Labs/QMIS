@@ -204,7 +204,9 @@ def test_teacher_cannot_delete_or_wipe_ops_library(client):
     wipe = client.put("/api/v1/ops/library-books", json=[], headers=teacher)
     assert wipe.status_code == 403, wipe.text
     denied = client.delete("/api/v1/ops/library-books/items/LBK-DEL-1", headers=teacher)
-    assert denied.status_code in {403, 400}, denied.text
+    assert denied.status_code == 403, denied.text
+    still_there = client.get("/api/v1/ops/library-books", headers=admin).json()
+    assert any(row["id"] == "LBK-DEL-1" for row in still_there)
 
 
 # ---------- #58a CA / unit-tests ownership ----------

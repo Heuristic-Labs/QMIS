@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Download, EllipsisIcon } from 'lucide-react'
+import { Download, EllipsisIcon } from 'lucide-react'
 import { toast } from 'react-toastify'
 import mo_user from '../../../assets/images/no-profile.png'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
+import ListPagination, { PageSizeSelect } from '../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../Common/useListPagination'
+import { emptyListMessage } from '../../../Common/listPagination'
 import RemoveAllocationModal from './Components/RemoveAllocationModal'
 import {
     ALLOCATION_STATUSES,
@@ -36,7 +39,6 @@ const TeacherAllocationList = () => {
     const [rows, setRows] = useState(() => getTeacherAllocationRows())
     const [filters, setFilters] = useState(emptyTeacherAllocationFilters)
     const [exportModal, setExportModal] = useState(false)
-    const [entriesPerPage, setEntriesPerPage] = useState(10)
     const [removeTarget, setRemoveTarget] = useState(null)
     const [usingDemoRoster, setUsingDemoRoster] = useState(() => isUsingDemoTeacherRoster())
     const [usingDemoAllocations, setUsingDemoAllocations] = useState(() => isUsingDemoAllocations())
@@ -45,6 +47,7 @@ const TeacherAllocationList = () => {
     const [allocHydrateError, setAllocHydrateError] = useState(() => getAllocationHydrateError())
 
     const filteredRows = useMemo(() => filterTeacherAllocationRows(rows, filters), [rows, filters])
+    const pagination = useListPagination(filteredRows, { resetKey: JSON.stringify(filters) })
     const departments = getDepartments()
     const grades = getGrades()
     const subjects = getSubjects()
@@ -148,9 +151,6 @@ const TeacherAllocationList = () => {
                     >
                         Clear Filters
                     </button>
-                    <select className={`${filterInputClass} md:max-w-xs sm:max-w-full`}>
-                        <option value=''>From Beginning</option>
-                    </select>
                 </div>
                 <div className='grid grid-cols-1 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 lg:mt-8 mt-2'>
                     <div className='flex flex-col gap-y-2'>
@@ -235,18 +235,7 @@ const TeacherAllocationList = () => {
                         Export
                     </button>
                 </div>
-                <div className='flex gap-x-2 items-center my-2'>
-                    <select
-                        value={entriesPerPage}
-                        onChange={(e) => setEntriesPerPage(Number(e.target.value))}
-                        className='px-2 py-1.5 bg-white text-[#515DEF] border border-[#515DEF] rounded-md'
-                    >
-                        <option value={10}>10</option>
-                        <option value={20}>20</option>
-                        <option value={30}>30</option>
-                    </select>
-                    <span className='text-sm font-normal text-[#515DEF]'>Entries Per Page</span>
-                </div>
+                <PageSizeSelect pagination={pagination} className='my-2' />
                 <div className='relative overflow-x-auto'>
                     <table className='w-full text-sm text-left'>
                         <thead className='text-xs bg-[#EDEEF5] whitespace-nowrap rounded-lg'>
@@ -262,7 +251,12 @@ const TeacherAllocationList = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {filteredRows.slice(0, entriesPerPage).map((row) => (
+                            {filteredRows.length === 0 ? (
+                                <tr>
+                                    <td colSpan={8} className='px-2 py-8 text-center text-[#667085]'>{emptyListMessage(rows.length)}</td>
+                                </tr>
+                            ) : null}
+                            {pagination.rows.map((row) => (
                                 <tr key={row.employeeId} className='border-b text-[#667085] border-[#f2f4f7] hover:bg-[#f2f4f7]'>
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E] rounded-s-lg'>{row.employeeId}</td>
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E]'>{row.name}</td>
@@ -321,22 +315,7 @@ const TeacherAllocationList = () => {
                 </div>
             </div>
 
-            <div className='flex justify-between items-center px-4 mt-4'>
-                <p className='text-sm font-medium text-[#515DEF]'>
-                    Showing 1 to {Math.min(filteredRows.length, entriesPerPage)} of {filteredRows.length} entries
-                </p>
-                <div className='flex gap-x-2'>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronLeft size={16} />
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                        1
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronRight size={16} />
-                    </button>
-                </div>
-            </div>
+            <ListPagination pagination={pagination} />
 
             <ExportModal
                 exportModal={exportModal}

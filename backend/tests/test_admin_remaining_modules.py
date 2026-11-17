@@ -70,24 +70,15 @@ def _complete_manager_nocs(client, ref: str) -> None:
         if noc.get("status") != "Pending":
             continue
         login = role_logins.get(noc.get("roleCode"))
-        if login:
-            res = client.post(
-                f"/api/v1/tc-requests/{ref}/noc",
-                headers=_login(client, login),
-                json={"decision": "approve", "remarks": f"{noc.get('roleCode')} cleared"},
-            )
-            assert res.status_code == 200, res.text
-    # Any remaining pending NOCs (missing seed login) are cleared in DB for forwardability.
-    with SessionLocal() as db:
-        row = db.scalar(select(TcRequest).where(TcRequest.code == ref))
-        assert row is not None
-        for noc in db.scalars(select(TcRequestNoc).where(TcRequestNoc.tc_request_id == row.id)).all():
-            if noc.status == "Pending":
-                noc.status = "Approved"
-                noc.remarks = "test-approved"
-        if row.status == "Pending Manager NOCs":
-            row.status = "Pending PRM Review"
-        db.commit()
+        assert login, f"No seeded login for NOC role {noc.get('roleCode')}"
+        res = client.post(
+            f"/api/v1/tc-requests/{ref}/noc",
+            headers=_login(client, login),
+            json={"decision": "approve", "remarks": f"{noc.get('roleCode')} cleared"},
+        )
+        assert res.status_code == 200, res.text
+    after = client.get(f"/api/v1/tc-requests/{ref}", headers=_login(client, ADMIN)).json()
+    assert after["status"] == "Pending PRM Review", after["status"]
 
 
 # --- calendar ------------------------------------------------------------------------------------
@@ -232,6 +223,30 @@ def test_activity_create_list_update_approve_and_calendar_overlay(client):
         f"/api/v1/activities/{made.json()['id']}/approval", json={"status": "Approved"}, headers=admin
     )
     assert decided.status_code == 200 and decided.json()["mdApprovalStatus"] == "Approved"
+
+
+def test_teacher_cannot_delete_activity_and_record_remains(client):
+    admin = _login(client, ADMIN)
+    made = client.post(
+        "/api/v1/activities",
+        json={
+            "type": "cultural",
+            "eventName": "Keep Festival",
+            "eventType": "Assembly",
+            "eventDate": "2026-11-01",
+            "venue": "Auditorium",
+        },
+        headers=admin,
+    )
+    assert made.status_code == 201, made.text
+    activity_id = made.json()["id"]
+    teacher = _login(client, TEACHER)
+    denied = client.delete(f"/api/v1/activities/{activity_id}", headers=teacher)
+    assert denied.status_code == 403, denied.text
+    still = client.get(f"/api/v1/activities/{activity_id}", headers=admin)
+    assert still.status_code == 200, still.text
+    assert still.json()["id"] == activity_id
+    assert still.json()["eventName"] == "Keep Festival"
 
 
 # --- communication -------------------------------------------------------------------------------

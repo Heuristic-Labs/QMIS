@@ -292,6 +292,13 @@ export const listAdmissionReferralsApi = async () => {
     return Array.isArray(rows) ? rows : []
 }
 
+/** Finance queue: admissions still waiting on a registration-fee receipt or waiver. */
+export const listFeePendingAdmissionsApi = () => apiRequest('/admissions/fee-pending')
+
+/** Finance-only registration-fee waiver (server checks the role). */
+export const waiveRegistrationFeeApi = (id, reason) =>
+    apiRequest(`/admissions/${id}/fee-waiver`, { method: 'POST', body: { reason } })
+
 export const enrollAdmissionApi = async (id, payload = {}) =>
     apiRequest(`/admissions/${id}/enroll`, {
         method: 'POST',

@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Download, EllipsisIcon } from 'lucide-react'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
+import { filterListRows, parseListDate } from '../../../Common/listFiltering'
 import { logActivity } from '../../../Common/demoDomain/activityLog'
 import { getTickets, hydrateTicketsFromApi, TICKETS_UPDATED_EVENT } from '../../../Common/demoDomain/itTickets'
 import { ISSUE_TYPES, priorityBadgeColor, statusBadgeColor } from './supportTicketsData'
@@ -52,17 +53,17 @@ const SupportTicketsList = ({
         return fromData.sort()
     }, [tickets, defaultDepartment])
 
-    const filtered = useMemo(() => tickets.filter((ticket) => {
-        const query = search.trim().toLowerCase()
-        const matchesSearch = !query || [ticket.ticketId, ticket.requesterName, ticket.subject, ticket.remarks, ticket.department].join(' ').toLowerCase().includes(query)
-        const matchesType = !issueType || ticket.issueType === issueType
-        const matchesStatus = !status || ticket.status === status
-        const matchesDepartment = !department || ticket.department === department
-        const created = ticket.createdDate || ''
-        const matchesFrom = !fromDate || created >= fromDate
-        const matchesTo = !toDate || created <= toDate
-        return matchesSearch && matchesType && matchesStatus && matchesDepartment && matchesFrom && matchesTo
-    }), [tickets, search, issueType, status, department, fromDate, toDate])
+    const filtered = useMemo(
+        () => filterListRows(tickets, {
+            search,
+            searchKeys: ['ticketId', 'requesterName', 'subject', 'remarks', 'department'],
+            equals: { issueType, status, department },
+            fromDate: parseListDate(fromDate),
+            toDate: parseListDate(toDate),
+            dateKeys: ['createdDate'],
+        }),
+        [tickets, search, issueType, status, department, fromDate, toDate],
+    )
 
     const visible = filtered.slice(0, Number(pageSize))
 
@@ -121,7 +122,7 @@ const SupportTicketsList = ({
                     <table className='w-full text-sm text-left'>
                         <thead className='text-xs bg-[#EDEEF5] whitespace-nowrap'>
                             <tr>
-                                {['S.No', 'Ticket ID', 'Requester', 'Department', 'Issue Type', 'Priority', 'Status', 'Remarks', 'Created'].map((label) => (
+                                {['S.No', 'Ticket ID', 'Requester', 'Department', 'Assigned To', 'Issue Type', 'Priority', 'Status', 'Remarks', 'Created'].map((label) => (
                                     <th key={label} className='px-2 py-3.5 text-[#0C1E5B] font-medium uppercase'>{label}</th>
                                 ))}
                                 <th className='px-2 py-3.5 text-[#0C1E5B] font-medium uppercase'>Actions</th>
@@ -134,6 +135,7 @@ const SupportTicketsList = ({
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E]'>{ticket.ticketId}</td>
                                     <td className='px-2 py-4'>{ticket.requesterName}</td>
                                     <td className='px-2 py-4'>{ticket.department}</td>
+                                    <td className='px-2 py-4 max-w-[180px] truncate'>{ticket.assignedTo || '—'}</td>
                                     <td className='px-2 py-4'>{ticket.issueType}</td>
                                     <td className='px-2 py-4'><span className={`px-2 py-1 rounded-lg text-xs font-semibold ${priorityBadgeColor[ticket.priority] || ''}`}>{ticket.priority}</span></td>
                                     <td className='px-2 py-4'><span className={`px-2 py-1 rounded-lg text-xs font-semibold ${statusBadgeColor[ticket.status] || 'bg-[#2196F333] text-[#2196F3]'}`}>{ticket.status}</span></td>
@@ -157,8 +159,8 @@ const SupportTicketsList = ({
             {exportModal && <ExportModal
                 exportModal={exportModal}
                 setExportModal={setExportModal}
-                filename='supportticketslist'
-                title='SupportTicketsList'
+                filename='tickets'
+                title='Tickets'
                 rows={Array.isArray(filtered) ? filtered : []}
                 exportDescription={<>You are exporting {Array.isArray(filtered) ? filtered.length : 0} record(s).</>}
             />}

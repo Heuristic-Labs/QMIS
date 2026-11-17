@@ -12,7 +12,7 @@ import {
     mapExamFromApi,
     mapMarksBatchFromApi,
 } from '../../../services/examsApi'
-import { canUseResultsApi, getStudentResultsApi } from '../../../services/resultsApi'
+import { canUseResultsApi, getClassAnalyticsApi, getStudentResultsApi } from '../../../services/resultsApi'
 
 const selectClass = 'border border-[#D9D9D9] rounded-md px-2 py-2 text-sm bg-white min-w-[12rem]'
 
@@ -203,52 +203,61 @@ const PerformanceAnalytics = () => {
         : null
 
     const classOptions = useMemo(() => {
-        const labels = students.map((student) => {
-            const grade = student.className || student.class || ''
-            const section = student.section ? `-${student.section}` : ''
-            return grade ? `${grade}${section}` : ''
-        }).filter(Boolean)
-        return [...new Set(labels)].sort()
+        const options = new Map()
+        students.forEach((student) => {
+            const className = student.className || student.class || ''
+            if (!className) return
+            if (!options.has(className)) options.set(className, { value: className, className, section: '' })
+            if (student.section) {
+                const value = `${className}|${student.section}`
+                options.set(value, { value, className, section: student.section })
+            }
+        })
+        return [...options.values()].sort((a, b) => a.value.localeCompare(b.value))
     }, [students])
 
-    const classWiseRows = useMemo(() => {
-        const groups = new Map()
-        students.forEach((student) => {
-            const grade = student.className || student.class || 'Unassigned'
-            const section = student.section || ''
-            const key = section ? `${grade}-${section}` : grade
-            if (classFilter && key !== classFilter) return
-            if (!groups.has(key)) groups.set(key, { classLabel: key, students: 0, scores: [] })
-            const group = groups.get(key)
-            group.students += 1
-            const studentBatches = batches.flatMap((batch) => {
-                const entry = (batch.entries || []).find((item) => String(item.studentId) === String(student.id))
-                if (!entry || entry.absent || entry.marks == null || !batch.maxMarks) return []
-                return [(Number(entry.marks) / Number(batch.maxMarks)) * 100]
+    const [classResult, setClassResult] = useState({ key: '', payload: null, error: '' })
+    const classTarget = classOptions.find((option) => option.value === classFilter) || classOptions[0] || null
+    const classRequestKey = viewMode === 'class' && classTarget && canUseResultsApi() ? classTarget.value : ''
+
+    useEffect(() => {
+        if (!classRequestKey) return undefined
+        const [className, section = ''] = classRequestKey.split('|')
+        let cancelled = false
+        getClassAnalyticsApi({ className, section })
+            .then((payload) => {
+                if (!cancelled) setClassResult({ key: classRequestKey, payload, error: '' })
             })
-            group.scores.push(...studentBatches)
-        })
-        return [...groups.values()].map((group) => ({
-            classLabel: group.classLabel,
-            students: group.students,
-            average: group.scores.length
-                ? Math.round((group.scores.reduce((sum, value) => sum + value, 0) / group.scores.length) * 10) / 10
-                : null,
-            assessments: group.scores.length,
-        }))
-    }, [students, batches, classFilter])
+            .catch((err) => {
+                if (!cancelled) {
+                    setClassResult({
+                        key: classRequestKey,
+                        payload: null,
+                        error: err?.message || 'Could not load class analytics.',
+                    })
+                }
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [classRequestKey])
+
+    const classCurrent = classRequestKey && classResult.key === classRequestKey ? classResult : null
+    const classLoading = Boolean(classRequestKey && !classCurrent)
+    const classAnalytics = classCurrent?.payload || null
+    const classError = classCurrent?.error || ''
 
     const classOption = useMemo(() => ({
         color: ['#515DEF'],
         tooltip: { trigger: 'axis' },
-        xAxis: { type: 'category', data: classWiseRows.map((row) => row.classLabel) },
+        xAxis: { type: 'category', data: (classAnalytics?.subjects || []).map((row) => row.subject) },
         yAxis: { type: 'value', min: 0, max: 100 },
         series: [{
-            name: 'Class average %',
+            name: 'Subject average %',
             type: 'bar',
-            data: classWiseRows.map((row) => row.average ?? 0),
+            data: (classAnalytics?.subjects || []).map((row) => row.averagePercentage ?? 0),
         }],
-    }), [classWiseRows])
+    }), [classAnalytics])
 
     return (
         <section className='bg-white rounded-2xl shadow-md p-4 space-y-4'>
@@ -281,9 +290,18 @@ const PerformanceAnalytics = () => {
                         </button>
                     </div>
                     {viewMode === 'class' ? (
-                        <select value={classFilter} onChange={(event) => setClassFilter(event.target.value)} className={selectClass}>
-                            <option value=''>All classes</option>
-                            {classOptions.map((label) => <option key={label} value={label}>{label}</option>)}
+                        <select
+                            value={classTarget?.value || ''}
+                            onChange={(event) => setClassFilter(event.target.value)}
+                            className={selectClass}
+                            disabled={!classOptions.length}
+                        >
+                            {!classOptions.length ? <option value=''>No assigned classes</option> : null}
+                            {classOptions.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                    {option.section ? `${option.className}-${option.section}` : `${option.className} (all sections)`}
+                                </option>
+                            ))}
                         </select>
                     ) : (
                         <select
@@ -316,28 +334,81 @@ const PerformanceAnalytics = () => {
             {loading ? (
                 <p className='text-sm text-[#667085]'>Loading analytics…</p>
             ) : viewMode === 'class' ? (
-                !classWiseRows.length ? (
-                    <p className='text-sm text-[#667085]'>No class-wise data for assigned students yet.</p>
+                !canUseResultsApi() ? (
+                    <p className='text-sm text-[#667085]'>Sign in with API auth to load class analytics.</p>
+                ) : !classTarget ? (
+                    <p className='text-sm text-[#667085]'>No assigned classes to analyse.</p>
+                ) : classLoading ? (
+                    <p className='text-sm text-[#667085]'>Loading class analytics…</p>
+                ) : classError ? (
+                    <p className='text-sm text-[#FF0000]'>{classError}</p>
+                ) : !classAnalytics?.studentCount ? (
+                    <p className='text-sm text-[#667085]'>
+                        No published marks for {classTarget.section ? `${classTarget.className}-${classTarget.section}` : classTarget.className} yet.
+                        Class analytics use Director-published results only.
+                    </p>
                 ) : (
                     <>
+                        <div className='grid grid-cols-2 lg:grid-cols-5 gap-3'>
+                            {[
+                                ['Students', classAnalytics.studentCount],
+                                ['Average %', classAnalytics.averagePercentage ?? '—'],
+                                ['Highest %', classAnalytics.highestPercentage ?? '—'],
+                                ['Lowest %', classAnalytics.lowestPercentage ?? '—'],
+                                ['Pass / Fail', `${classAnalytics.passCount} / ${classAnalytics.failCount}`],
+                            ].map(([label, value]) => (
+                                <div key={label} className='rounded-xl border border-[#F2F4F7] p-3'>
+                                    <p className='text-xs text-[#667085]'>{label}</p>
+                                    <p className='text-lg font-semibold text-[#1E1E1E]'>{value}</p>
+                                </div>
+                            ))}
+                        </div>
                         <ReactECharts option={classOption} style={{ height: 320 }} />
                         <div className='overflow-x-auto'>
                             <table className='w-full text-sm'>
                                 <thead>
                                     <tr className='text-left text-[#667085] border-b'>
-                                        <th className='py-2 pr-3'>Class</th>
+                                        <th className='py-2 pr-3'>Subject</th>
                                         <th className='py-2 pr-3'>Students</th>
-                                        <th className='py-2 pr-3'>Assessments</th>
-                                        <th className='py-2'>Average %</th>
+                                        <th className='py-2 pr-3'>Average %</th>
+                                        <th className='py-2 pr-3'>Highest %</th>
+                                        <th className='py-2 pr-3'>Lowest %</th>
+                                        <th className='py-2'>Pass / Fail</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {classWiseRows.map((row) => (
-                                        <tr key={row.classLabel} className='border-b border-[#F0F0F0]'>
-                                            <td className='py-2 pr-3'>{row.classLabel}</td>
+                                    {classAnalytics.subjects.map((row) => (
+                                        <tr key={row.subject} className='border-b border-[#F0F0F0]'>
+                                            <td className='py-2 pr-3'>{row.subject}</td>
                                             <td className='py-2 pr-3'>{row.students}</td>
-                                            <td className='py-2 pr-3'>{row.assessments}</td>
-                                            <td className='py-2'>{row.average ?? '—'}</td>
+                                            <td className='py-2 pr-3'>{row.averagePercentage ?? '—'}</td>
+                                            <td className='py-2 pr-3'>{row.highestPercentage ?? '—'}</td>
+                                            <td className='py-2 pr-3'>{row.lowestPercentage ?? '—'}</td>
+                                            <td className='py-2'>{row.passCount} / {row.failCount}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className='overflow-x-auto'>
+                            <table className='w-full text-sm'>
+                                <thead>
+                                    <tr className='text-left text-[#667085] border-b'>
+                                        <th className='py-2 pr-3'>Student</th>
+                                        <th className='py-2 pr-3'>Section</th>
+                                        <th className='py-2 pr-3'>Overall %</th>
+                                        <th className='py-2 pr-3'>Grade</th>
+                                        <th className='py-2'>Result</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {classAnalytics.students.map((row) => (
+                                        <tr key={row.studentId} className='border-b border-[#F0F0F0]'>
+                                            <td className='py-2 pr-3'>{row.studentName}</td>
+                                            <td className='py-2 pr-3'>{row.section || '—'}</td>
+                                            <td className='py-2 pr-3'>{row.percentage ?? '—'}</td>
+                                            <td className='py-2 pr-3'>{row.grade || '—'}</td>
+                                            <td className='py-2'>{row.result || '—'}</td>
                                         </tr>
                                     ))}
                                 </tbody>

@@ -121,6 +121,10 @@ class Settings(BaseSettings):
     whatsapp_template_result: str = ""
     # RFID / eSSL punch import — off until school confirms.
     rfid_import_enabled: bool = False
+    # Background loop converting stored biometric punches into attendance (services.attendance_sync).
+    # Off by default; the run-now endpoint POST /api/v1/attendance/sync works either way.
+    attendance_auto_sync_enabled: bool = False
+    attendance_auto_sync_interval_minutes: int = 15
     # Lowest grade that gets its own student portal login; younger children (pre-primary and
     # below this grade) use the parent login only. School policy: Grades 6–12.
     student_login_min_grade: int = 6

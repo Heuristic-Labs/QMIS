@@ -124,7 +124,7 @@ Not claimed as production-complete: full campus-wide inert-search remediation (~
 | #47a Principal Gate Pass approval | **PASS** | Approvals inbox + decide helper |
 | #64 Coordinator leave Receive config | **PASS** | Config aligned |
 | #64 Systemic Create/Receive matrix (all ops roles) | **PARTIAL / FAIL remaining** | Only leave coordinator gap closed |
-| #45 / #46 Hostel / TC NOC | **BLOCKED** | Out of this priority slice; needs separate approval workflow work |
+| #45 / #46 Hostel / TC NOC | **PASS** (12 Nov closure) | Parent/Principal hostel path; manager TC NOCs on Heuristic `main` @ `02589d4` — see refreshed `QMIS_FINAL_BUG_CLOSURE_REPORT.md` |
 | Production DB proof | **BLOCKED** | Intentionally not touched |
 
 ---

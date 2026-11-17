@@ -21,6 +21,8 @@ const ExportModal = ({
     ),
     enableDateRange = false,
     dateKeys = ['createdDate', 'date', 'requestDate', 'issueDate'],
+    // Set when the page has no live dataset (sample-only screens): export is disabled with this message.
+    unavailableReason = '',
 }) => {
     const [format, setFormat] = useState('excel')
     const [exporting, setExporting] = useState(false)
@@ -46,8 +48,8 @@ const ExportModal = ({
         })
     }, [sourceRows, enableDateRange, fromDate, toDate, dateKeys])
 
-    const handleExport = () => {
-        if (exporting) return
+    const handleExport = async () => {
+        if (exporting || unavailableReason) return
         setExporting(true)
         try {
             const exportFormat = format === 'pdf' ? 'pdf' : 'excel'
@@ -64,14 +66,19 @@ const ExportModal = ({
                 fromDate ? formatListDate(fromDate) : null,
                 toDate ? formatListDate(toDate) : null,
             ].filter(Boolean).join(' to ')
-            const result = runTableExport(exportFormat, {
+            const result = await runTableExport(exportFormat, {
                 filename,
                 rows: exportRows,
                 columns,
                 title: rangeLabel ? `${title || filename} (${rangeLabel})` : (title || filename),
             })
             if (!result.ok) {
-                toast.error(result.reason === 'empty' ? 'No records to export for the selected range.' : 'Export failed.')
+                const message = result.reason === 'empty'
+                    ? 'No records to export for the selected range.'
+                    : result.reason === 'pdf'
+                        ? 'The PDF window was blocked. Allow pop-ups for this site and try again.'
+                        : 'Export failed.'
+                toast.error(message)
                 return
             }
             toast.success(
@@ -80,6 +87,8 @@ const ExportModal = ({
                     : `Exported ${exportRows.length} record(s) as Excel.`,
             )
             setExportModal(false)
+        } catch (error) {
+            toast.error(error?.message || 'Export failed.')
         } finally {
             setExporting(false)
         }
@@ -102,11 +111,17 @@ const ExportModal = ({
                             </button>
                         </div>
                         <div className='pt-4'>
-                            <p className='text-sm font-normal'>{exportDescription}</p>
-                            <p className='text-xs text-[#667085] mt-2'>
-                                {exportRows.length} record(s) ready to export
-                                {sourceRows.length !== exportRows.length ? ` (from ${sourceRows.length} filtered rows)` : ''}.
-                            </p>
+                            {unavailableReason ? (
+                                <p className='text-sm text-[#B42318] bg-[#FEF3F2] border border-[#FDA29B] rounded-md px-3 py-2'>{unavailableReason}</p>
+                            ) : (
+                                <>
+                                    <p className='text-sm font-normal'>{exportDescription}</p>
+                                    <p className='text-xs text-[#667085] mt-2'>
+                                        {exportRows.length} record(s) ready to export
+                                        {sourceRows.length !== exportRows.length ? ` (from ${sourceRows.length} filtered rows)` : ''}.
+                                    </p>
+                                </>
+                            )}
 
                             {enableDateRange ? (
                                 <div className='grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4'>
@@ -157,7 +172,7 @@ const ExportModal = ({
                                 </button>
                                 <button
                                     type='button'
-                                    disabled={exporting}
+                                    disabled={exporting || Boolean(unavailableReason)}
                                     onClick={handleExport}
                                     className='bg-[#515DEF] text-white text-sm text-center px-4 py-2.5 rounded-md border border-[#515DEF] hover:opacity-90 transition-all duration-200 cursor-pointer w-full disabled:opacity-60'
                                 >

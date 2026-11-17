@@ -6,6 +6,7 @@ import UserAvatar from './UserAvatar'
 const NewMessageModal = ({ open, onClose, currentUserId, existingParticipantIds = [], onSelect, onSelectMany, contacts: supplied }) => {
     const [query, setQuery] = useState('')
     const [selected, setSelected] = useState([])
+    const [groupTitle, setGroupTitle] = useState('')
 
     const contacts = useMemo(() => {
         const q = query.trim().toLowerCase()
@@ -43,15 +44,17 @@ const NewMessageModal = ({ open, onClose, currentUserId, existingParticipantIds 
         if (selected.length === 1 && typeof onSelect === 'function') {
             onSelect(selected[0])
         } else {
-            onSelectMany?.(selected)
+            onSelectMany?.(selected, groupTitle.trim())
         }
         setSelected([])
         setQuery('')
+        setGroupTitle('')
     }
 
     const close = () => {
         setSelected([])
         setQuery('')
+        setGroupTitle('')
         onClose()
     }
 
@@ -95,6 +98,24 @@ const NewMessageModal = ({ open, onClose, currentUserId, existingParticipantIds 
                                     </button>
                                 </span>
                             ))}
+                        </div>
+                    )}
+                    {multiEnabled && selected.length > 1 && (
+                        <div className="mt-3">
+                            <label htmlFor="comm-group-title" className="mb-1 block text-xs font-medium text-[#344054]">
+                                Group name (optional)
+                            </label>
+                            <input
+                                id="comm-group-title"
+                                value={groupTitle}
+                                maxLength={120}
+                                onChange={(e) => setGroupTitle(e.target.value)}
+                                placeholder="e.g. Exam committee"
+                                className="w-full rounded-lg border border-[#D0D5DD] px-3 py-2 text-sm outline-none focus:border-[#515DEF]"
+                            />
+                            <p className="mt-1 text-xs text-[#667085]">
+                                Everyone selected joins one group conversation.
+                            </p>
                         </div>
                     )}
                 </div>
@@ -149,7 +170,7 @@ const NewMessageModal = ({ open, onClose, currentUserId, existingParticipantIds 
                             onClick={startSelected}
                             className="rounded-md bg-[#515DEF] px-4 py-2 text-sm text-white cursor-pointer disabled:opacity-50"
                         >
-                            Start chat{selected.length > 1 ? ` (${selected.length})` : ''}
+                            {selected.length > 1 ? `Start group (${selected.length})` : 'Start chat'}
                         </button>
                     </div>
                 )}

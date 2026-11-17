@@ -213,7 +213,12 @@ const AdmissionEnquiryInfo = ({ form, onChange, readOnly = false, missing = new 
                     ) : (
                         <ProfileUpload
                             value={form.profileImage}
-                            onChange={(value) => update('profileImage', value)}
+                            resourceType='admission_enquiry'
+                            serverUpload
+                            onChange={(value, fileId) => {
+                                update('profileImage', value)
+                                update('profileImageFileId', fileId ?? null)
+                            }}
                         />
                     )}
                 </div>

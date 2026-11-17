@@ -1,4 +1,6 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/CanteenManager/Dashboard/Dashboard'
 import MenuManagement from '../Pages/CanteenManager/MenuManagement/MenuManagement'
@@ -59,6 +61,8 @@ const CanteenManagerRoutes = () => {
                 )}
             />
             <Route path="*" element={<Navigate to="/canteen-manager/dashboard" replace />} />
+            {staffCommonRoutes('/canteen-manager', 'canteenManager', 'Canteen Manager', { leaveKey: 'canteenmanager' })}
+            <Route path="/canteen-manager/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

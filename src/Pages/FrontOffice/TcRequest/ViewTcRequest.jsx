@@ -3,6 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { toast } from 'react-toastify'
 import TcNocHistory from '../../../Common/TcRequest/TcNocHistory'
+import TcNocOverridePanel from '../../../Common/TcRequest/TcNocOverridePanel'
+import TcRequestHistory from '../../../Common/TcRequest/TcRequestHistory'
+import { useAuth } from '../../../context/AuthContext'
 import {
     forwardTcRequestToSuperAdmin,
     forwardTcRequestViaApi,
@@ -31,6 +34,7 @@ const Field = ({ label, value }) => (
 const ViewTcRequest = () => {
     const { id } = useParams()
     const navigate = useNavigate()
+    const { role } = useAuth()
     const [request, setRequest] = useState(() => getTcRequestById(id))
     const [prmRemarks, setPrmRemarks] = useState(request?.prmRemarks ?? '')
     const [busy, setBusy] = useState(false)
@@ -139,9 +143,12 @@ const ViewTcRequest = () => {
                         <Section title='Awaiting manager NOCs'>
                             <p className='text-sm text-[#667085]'>
                                 Mandatory manager clearances are still pending ({request.pendingNocCount || 0}). Forwarding to MD / Super Admin unlocks after all NOCs are approved.
+                                {' '}If a clearing role has no active user, an Admin / Super Admin / Managing Director can override that NOC with a recorded reason.
                             </p>
                         </Section>
                     ) : null}
+
+                    <TcNocOverridePanel request={request} role={role} onUpdated={setRequest} />
 
                     {request.status === 'Pending PRM Review' ? (
                         <Section title='PRM Action'>
@@ -174,6 +181,8 @@ const ViewTcRequest = () => {
                             <Field label='Remarks' value={request.prmRemarks} />
                         </Section>
                     ) : null}
+
+                    <TcRequestHistory history={request.history} />
                 </>
             )}
         </section>

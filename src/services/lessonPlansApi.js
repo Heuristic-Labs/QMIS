@@ -24,6 +24,11 @@ export async function createLessonPlanApi(body) {
     return apiRequest('/lesson-plans', { method: 'POST', body })
 }
 
+/** Patch a draft plan (e.g. attach fileId after upload). Submitted plans are locked server-side. */
+export async function patchLessonPlanApi(planId, body) {
+    return apiRequest(`/lesson-plans/${planId}`, { method: 'PATCH', body })
+}
+
 /** Send a draft plan into the approval chain. */
 export async function submitLessonPlanApi(planId) {
     return apiRequest(`/lesson-plans/${planId}/submit`, { method: 'POST' })

@@ -1,10 +1,13 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate, useLocation } from 'react-router-dom'
 import Dashboard from '../Pages/AccountHead/Dashboard/Dashboard'
 import FeesManagement from '../Pages/AccountHead/FeesManagement/FeesManagement'
 import TransportFinance from '../Pages/AccountHead/TransportFinance/TransportFinance'
 import Collections from '../Pages/AccountHead/Collections/Collections'
 import AdmissionReferrals from '../Pages/AccountHead/Referrals/AdmissionReferrals'
+import AdmissionFeeWaivers from '../Pages/AccountHead/Referrals/AdmissionFeeWaivers'
 import WalletManagement from '../Pages/AccountHead/WalletManagement/WalletManagement'
 import Accounting from '../Pages/AccountHead/Accounting/Accounting'
 import Approvals from '../Pages/AccountHead/Approvals/Approvals'
@@ -38,6 +41,7 @@ const AccountHeadRoutes = () => {
             <Route path="/account-head/transport-finance" element={<TransportFinance />} />
             <Route path="/account-head/collections" element={<Collections />} />
             <Route path="/account-head/admission-referrals" element={<HeadOnlyOr><AdmissionReferrals /></HeadOnlyOr>} />
+            <Route path="/account-head/admission-fee-waivers" element={<HeadOnlyOr><AdmissionFeeWaivers /></HeadOnlyOr>} />
             <Route path="/account-head/wallet-management" element={<WalletManagement />} />
             <Route path="/account-head/accounting" element={<Navigate to="/account-head/accounting/day-book" replace />} />
             <Route path="/account-head/accounting/:section" element={<Accounting />} />
@@ -53,6 +57,8 @@ const AccountHeadRoutes = () => {
             <Route path="/account-head/tc-noc" element={<TcNocList />} />
             <Route path="/account-head/tc-noc/view/:id" element={<ViewTcNoc />} />
             <Route path="*" element={<Navigate to="/account-head/dashboard" replace />} />
+            {staffCommonRoutes('/account-head', 'accountHead', 'Finance', { leaveKey: 'accounthead' })}
+            <Route path="/account-head/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

@@ -1,34 +1,51 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import DatePicker from 'react-datepicker'
-import 'react-datepicker/dist/react-datepicker.css'
-import { Calendar, EllipsisIcon, ChevronLeft, ChevronRight, Plus, Download } from 'lucide-react'
+import { EllipsisIcon, Plus, Download } from 'lucide-react'
 import { toast } from 'react-toastify'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
+import ListPagination, { PageSizeSelect } from '../../../Common/CommonComponents/ListPagination'
+import { useListPagination } from '../../../Common/useListPagination'
+import { emptyListMessage } from '../../../Common/listPagination'
+import { filterListRows } from '../../../Common/listFiltering'
 import DeleteRequestModal from '../../../Common/CommonComponents/DeleteRequestModal'
+import { canShowDeleteOption } from '../../../Common/CommonComponents/approvalGates'
+import { useAuth } from '../../../context/AuthContext'
 import { deleteRoute, getRoutes, hydrateRoutesFromApi } from './routeManagementData'
 
 const RouteManagement = () => {
+    const { role } = useAuth() || {}
+    const showDelete = canShowDeleteOption(role)
     const [routes, setRoutes] = useState(() => getRoutes())
     useEffect(() => {
         hydrateRoutesFromApi().finally(() => setRoutes(getRoutes()))
     }, [])
 
-    const [fromDate, setFromDate] = useState(new Date())
-    const [toDate, setToDate] = useState(new Date())
+    const [search, setSearch] = useState('')
+    const [vehicleNumber, setVehicleNumber] = useState('')
     const [exportModal, setExportModal] = useState(false)
+
+    const filteredRoutes = useMemo(
+        () => filterListRows(routes, {
+            search,
+            searchKeys: ['id', 'routeName', 'startLocation', 'endLocation', 'vehicleId', 'vehicleNumber', 'driverName', 'driverContact'],
+            equals: { vehicleNumber },
+        }),
+        [routes, search, vehicleNumber],
+    )
+    const pagination = useListPagination(filteredRoutes, { resetKey: `${search}|${vehicleNumber}` })
     const [deleteModal, setDeleteModal] = useState(false)
     const [pendingDeleteId, setPendingDeleteId] = useState(null)
     const [deleting, setDeleting] = useState(false)
 
     const openDelete = (routeId) => {
+        if (!showDelete) return
         setPendingDeleteId(routeId)
         setDeleteModal(true)
     }
 
     const handleConfirmDelete = async () => {
-        if (!pendingDeleteId || deleting) return
+        if (!showDelete || !pendingDeleteId || deleting) return
         setDeleting(true)
         const result = await deleteRoute(pendingDeleteId)
         setDeleting(false)
@@ -46,54 +63,30 @@ const RouteManagement = () => {
         <section>
             <div className='bg-white rounded-2xl shadow-md p-4'>
                 <div className='flex justify-between md:items-center sm:items-stretch md:flex-row sm:flex-col flex-col gap-y-4'>
-                    <button type='button' className='bg-[#515DEF] text-white uppercase text-sm px-6 py-1.5 border border-[#515DEF] rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer'>
+                    <button
+                        type='button'
+                        onClick={() => {
+                            setSearch('')
+                            setVehicleNumber('')
+                        }}
+                        className='bg-[#515DEF] text-white uppercase text-sm px-6 py-1.5 border border-[#515DEF] rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer'
+                    >
                         Clear Filters
                     </button>
-                    <select className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full md:max-w-xs sm:max-w-full'>
-                        <option value=''>From Beginning</option>
-                    </select>
                 </div>
                 <div className='grid grid-cols-1 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:mt-8 mt-2'>
                     <div className='flex flex-col gap-y-2'>
                         <label htmlFor='search' className='text-base font-medium text-[#808080]'>Search</label>
-                        <input type='text' id='search' placeholder='Route ID, name, location...' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full' />
+                        <input type='text' id='search' value={search} onChange={(e) => setSearch(e.target.value)} placeholder='Route ID, name, location...' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full' />
                     </div>
                     <div className='flex flex-col gap-y-2'>
                         <label htmlFor='vehicle-filter' className='text-base font-medium text-[#808080]'>Vehicle</label>
-                        <select id='vehicle-filter' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'>
+                        <select id='vehicle-filter' value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'>
                             <option value=''>All</option>
-                            {[...new Set(routes.map((route) => route.vehicleNumber))].map((number) => (
+                            {[...new Set(routes.map((route) => route.vehicleNumber).filter(Boolean))].map((number) => (
                                 <option key={number} value={number}>{number}</option>
                             ))}
                         </select>
-                    </div>
-                    <div className='flex flex-col gap-y-2'>
-                        <label className='text-base font-medium text-[#808080]'>From</label>
-                        <div className='relative w-full'>
-                            <DatePicker
-                                selected={fromDate}
-                                onChange={(date) => setFromDate(date)}
-                                isClearable
-                                showMonthYearDropdown
-                                scrollableMonthYearDropdown
-                                className='w-full text-sm text-[#808080] border border-[#D9D9D9] rounded-md px-3 py-2 pr-10 focus:outline-none'
-                            />
-                            <Calendar size={16} className='absolute right-3 top-1/2 -translate-y-1/2 text-[#808080] pointer-events-none' />
-                        </div>
-                    </div>
-                    <div className='flex flex-col gap-y-2'>
-                        <label className='text-base font-medium text-[#808080]'>To</label>
-                        <div className='relative'>
-                            <DatePicker
-                                selected={toDate}
-                                onChange={(date) => setToDate(date)}
-                                isClearable
-                                showMonthYearDropdown
-                                scrollableMonthYearDropdown
-                                className='w-full text-sm text-[#808080] border border-[#D9D9D9] rounded-md px-3 py-2 pr-10 focus:outline-none'
-                            />
-                            <Calendar size={16} className='absolute right-3 top-1/2 -translate-y-1/2 text-[#808080] pointer-events-none' />
-                        </div>
                     </div>
                 </div>
             </div>
@@ -119,16 +112,7 @@ const RouteManagement = () => {
                         </button>
                     </div>
                 </div>
-                <div className='flex gap-x-2 items-center my-2'>
-                    <select className='px-2 py-1.5 bg-white text-[#515DEF] border border-[#515DEF] rounded-md'>
-                        <option value='10'>10</option>
-                        <option value='20'>20</option>
-                        <option value='30'>30</option>
-                        <option value='40'>40</option>
-                        <option value='50'>50</option>
-                    </select>
-                    <span className='text-sm font-normal text-[#515DEF]'>Entries Per Page</span>
-                </div>
+                <PageSizeSelect pagination={pagination} className='my-2' />
                 <div className='relative overflow-x-auto'>
                     <table className='w-full text-sm text-left rtl:text-right'>
                         <thead className='text-xs bg-[#EDEEF5] whitespace-nowrap rounded-lg'>
@@ -148,7 +132,12 @@ const RouteManagement = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {routes.map((route) => (
+                            {filteredRoutes.length === 0 ? (
+                                <tr>
+                                    <td colSpan={12} className='px-2 py-8 text-center text-[#667085]'>{emptyListMessage(routes.length)}</td>
+                                </tr>
+                            ) : null}
+                            {pagination.rows.map((route) => (
                                 <tr key={route.id} className='border-b text-[#667085] border-[#f2f4f7] hover:bg-[#f2f4f7] rounded-lg'>
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E] rounded-s-lg'>{route.id}</td>
                                     <td className='px-2 py-4 font-medium text-[#1E1E1E]'>{route.routeName}</td>
@@ -175,13 +164,15 @@ const RouteManagement = () => {
                                             >
                                                 Edit
                                             </NavLink>
-                                            <button
-                                                type='button'
-                                                onClick={() => openDelete(route.id)}
-                                                className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
-                                            >
-                                                Delete
-                                            </button>
+                                            {showDelete ? (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => openDelete(route.id)}
+                                                    className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
+                                                >
+                                                    Delete
+                                                </button>
+                                            ) : null}
                                         </Dropdown>
                                     </td>
                                 </tr>
@@ -191,28 +182,15 @@ const RouteManagement = () => {
                 </div>
             </div>
 
-            <div className='flex justify-between items-center px-4 mt-4'>
-                <p className='text-sm font-medium text-[#515DEF]'>Showing 1 to {routes.length} of {routes.length} entries</p>
-                <div className='flex justify-center gap-x-2 flex-wrap'>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronLeft size={16} />
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-[#515DEF] text-white border border-[#515DEF] rounded-full cursor-pointer'>
-                        1
-                    </button>
-                    <button type='button' className='size-8 flex justify-center items-center p-2 bg-white text-[#515DEF] border border-[#E2E8F0] hover:bg-[#515DEF] hover:text-white rounded-full cursor-pointer'>
-                        <ChevronRight size={16} />
-                    </button>
-                </div>
-            </div>
+            <ListPagination pagination={pagination} />
 
             <ExportModal
                 exportModal={exportModal}
                 setExportModal={setExportModal}
                 filename='routemanagement'
                 title='RouteManagement'
-                rows={Array.isArray(routes) ? routes : []}
-                exportDescription={<>You are exporting {Array.isArray(routes) ? routes.length : 0} record(s).</>}
+                rows={filteredRoutes}
+                exportDescription={<>You are exporting {filteredRoutes.length} record(s).</>}
             />
             <DeleteRequestModal
                 deleteRequestModal={deleteModal}

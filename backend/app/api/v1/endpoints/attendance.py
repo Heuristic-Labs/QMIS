@@ -5,10 +5,11 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.deps import require_permission
+from app.deps import require_any, require_permission
 from app.models import User
-from app.schemas.attendance import AttendanceUpsertIn
+from app.schemas.attendance import AttendanceSyncIn, AttendanceUpsertIn
 from app.services import attendance as svc
+from app.services import attendance_sync as sync_svc
 from app.services.attendance_migrate import ensure_attendance_schema
 
 router = APIRouter(prefix="/api/v1/attendance", tags=["attendance"])
@@ -72,6 +73,31 @@ def upsert_attendance_route(
 ) -> list[dict]:
     _ready_attendance_schema()
     return svc.upsert_attendance(db, user, body)
+
+
+@router.post("/sync")
+def run_attendance_sync_route(
+    body: AttendanceSyncIn | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_any("attendance.write", "hr.write")),
+) -> dict:
+    """Convert stored biometric punches into attendance now (admin / HR). Idempotent."""
+    sync_svc.ensure_can_run_sync(db, user)
+    _ready_attendance_schema()
+    body = body or AttendanceSyncIn()
+    start, end = sync_svc.resolve_range(body.day, body.from_date, body.to_date)
+    return sync_svc.run_attendance_sync(
+        db, campus_id=user.campus_id, date_from=start, date_to=end, actor=user, trigger="manual"
+    )
+
+
+@router.get("/sync/status")
+def attendance_sync_status_route(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_any("attendance.write", "hr.write")),
+) -> dict:
+    sync_svc.ensure_can_run_sync(db, user)
+    return sync_svc.sync_status(user.campus_id)
 
 
 @router.get("/students/{student_id}/calendar")

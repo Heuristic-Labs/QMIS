@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import RegisterPage from './RegisterPage'
 import { StatusBadge } from './statusBadge'
@@ -108,11 +109,20 @@ export function ProcurementBoard({ department, requestedBy, storageKey = PROCURE
     )
 }
 
+const auditStreamForPath = (pathname = '') => {
+    if (pathname.startsWith('/process-auditor')) return 'PROCESS'
+    if (pathname.startsWith('/quality-auditor')) return 'QUALITY'
+    return ''
+}
+
 export function AuditComponentsPage() {
+    // Each auditor stream owns its components; the server also enforces this.
+    const stream = auditStreamForPath(useLocation().pathname)
+    const streamOptions = stream ? [stream] : ['QUALITY', 'PROCESS']
     return (
         <RegisterPage
             title='Audit Components & Rubrics'
-            description='Master list of audit components. Each component stores Rubric-1 through Rubric-4.'
+            description={`Master list of ${stream ? `${stream.toLowerCase()} ` : ''}audit components. Each component stores Rubric-1 through Rubric-4 as four separate levels.`}
             storageKey={AUDIT_COMPONENTS_KEY}
             seed={COMPONENT_SEED}
             columns={[
@@ -138,7 +148,7 @@ export function AuditComponentsPage() {
                 { key: 'rubric4', label: 'Rubric-4', required: true },
                 { key: 'frequency', label: 'Frequency', type: 'select', options: ['ONE_TIME', 'DAILY', 'WEEKLY', 'FORTNIGHTLY', 'MONTHLY', 'TERMLY', 'YEARLY'] },
                 { key: 'ratingScale', label: 'Rating Scale', type: 'select', options: ['3', '5'] },
-                { key: 'stream', label: 'Stream', type: 'select', options: ['QUALITY', 'PROCESS'] },
+                { key: 'stream', label: 'Stream', type: 'select', options: streamOptions },
                 { key: 'active', label: 'Active', type: 'select', options: ['Yes', 'No'] },
             ]}
             idField='id'

@@ -4,15 +4,15 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.passwords import password_policy_message
 from app.core.security import hash_password
+from app.deps import role_code_for
 from app.models import Admission, AdmissionEnquiry, AdmissionReferral, FinanceRecord, Guardian, Role, Student, User
 from app.schemas.admissions import AdmissionCreate, EnrollAdmissionIn, EnquiryCreate
 from app.services.audit import write_audit
 from app.services.errors import fail
-
-_FINANCE_SNAPSHOT = "snapshot"
-_FINANCE_SNAPSHOT_ID = "current"
+from app.services.finance import RECEIPT_LEDGER_COLLECTION
 _REJECTED_RECEIPT_STATUSES = {
     "held",
     "cancelled",
@@ -23,6 +23,11 @@ _REJECTED_RECEIPT_STATUSES = {
     "pending_clearance",
     "rejected",
 }
+# Only settled receipts count; anything else (held cheque, pending gateway, unknown) does not.
+_SETTLED_RECEIPT_STATUSES = {"issued", "paid", "cleared", "success", "successful", "completed", "generated", "verified"}
+# Waiving the registration fee is a Finance decision, checked by role code (Admin holds every permission).
+FEE_WAIVER_ROLES = {"accounthead", "financemanager", "superadmin", "managing_director"}
+_FEE_WAIVER_COLLECTION = "admission-fee-waiver"
 
 
 def _utcnow() -> datetime:
@@ -731,54 +736,60 @@ def _ensure_student_user(
     )
 
 
-def _registration_fee_amount_clear(row: Admission) -> bool:
+def _registration_fee_required_amount(row: Admission) -> float | None:
+    """Numeric registration fee due; None when the field holds text that is not an amount."""
     raw = str(row.registration_fees or "").strip()
     if not raw:
+        return 0.0
+    normalized = raw.replace("₹", "").replace(",", "").replace(" ", "")
+    try:
+        return max(float(normalized), 0.0)
+    except ValueError:
+        return None
+
+
+def _registration_fee_amount_clear(row: Admission) -> bool:
+    # Words like "waived" or "free" typed into the fee field are not a waiver; only a zero amount is.
+    return _registration_fee_required_amount(row) == 0.0
+
+
+def _trusted_receipt_source(source: dict) -> bool:
+    if str(source.get("verifiedBy") or "") != "server":
+        return False
+    channel = str(source.get("channel") or "")
+    if channel == "desk_collection":
         return True
-    normalized = raw.replace("₹", "").replace(",", "").replace(" ", "").lower()
-    return normalized in {"0", "0.0", "0.00", "free", "waived", "nil", "n/a", "na", "-"}
-
-
-def _registration_fee_status_token(row: Admission) -> str:
-    fees_group = str(row.fees_group or "")
-    for token in [part.strip() for part in fees_group.split(",") if part.strip()]:
-        if token.startswith("RegFeeStatus:"):
-            return token.split(":", 1)[1].strip()
-    return ""
+    if channel == "online_gateway":
+        # Stub confirmations exist only for local click-through; they are never proof of payment elsewhere.
+        if str(source.get("confirmedVia") or "") == "stub":
+            return bool(settings.is_development or settings.demo_integrations)
+        return True
+    return False
 
 
 def _has_verified_admission_fee_receipt(db: Session, campus_id, row: Admission) -> bool:
-    """Match a posted Finance receipt to this admission (not frontend status)."""
-    snap = db.scalar(
+    """Match a server-issued Finance receipt to this admission.
+
+    Only the server receipt ledger is read: the Finance snapshot is editable by Finance data saves, so a
+    receipt there is not proof of payment on its own.
+    """
+    admission_code = (row.admission_code or "").strip().lower()
+    if not admission_code:
+        return False
+    ledger = db.scalars(
         select(FinanceRecord).where(
             FinanceRecord.campus_id == campus_id,
-            FinanceRecord.collection == _FINANCE_SNAPSHOT,
-            FinanceRecord.public_id == _FINANCE_SNAPSHOT_ID,
+            FinanceRecord.collection == RECEIPT_LEDGER_COLLECTION,
         )
-    )
-    if snap is None:
-        return False
-    body = dict(snap.body or {})
-    receipts = body.get("receipts") or []
-    students = body.get("students") or []
-    if not isinstance(receipts, list):
-        return False
-
-    admission_code = (row.admission_code or "").strip().lower()
-    full_name = _full_name(row).strip().lower()
-    matching_student_ids = {
-        str(student.get("id") or "").strip()
-        for student in students
-        if isinstance(student, dict)
-        and admission_code
-        and str(student.get("admissionNo") or student.get("admissionNumber") or "").strip().lower() == admission_code
-    }
-
-    for receipt in receipts:
-        if not isinstance(receipt, dict):
+    ).all()
+    required = _registration_fee_required_amount(row)
+    paid_total = 0.0
+    for entry in ledger:
+        receipt = dict(entry.body or {})
+        if not _trusted_receipt_source(dict(receipt.get("source") or {})):
             continue
         status = str(receipt.get("status") or "").strip().lower().replace(" ", "_")
-        if status in _REJECTED_RECEIPT_STATUSES:
+        if status in _REJECTED_RECEIPT_STATUSES or status not in _SETTLED_RECEIPT_STATUSES:
             continue
         try:
             amount = float(receipt.get("amountPaid") or 0)
@@ -787,39 +798,103 @@ def _has_verified_admission_fee_receipt(db: Session, campus_id, row: Admission) 
         if amount <= 0:
             continue
         heads = " ".join(str(head) for head in (receipt.get("feeHeads") or [])).lower()
-        category = str(receipt.get("category") or "").lower()
-        if not (
-            "admission" in heads
-            or "registration" in heads
-            or "admission" in category
-            or "registration" in category
-        ):
+        if "admission" not in heads and "registration" not in heads:
             continue
 
-        receipt_student_id = str(receipt.get("studentId") or "").strip()
-        receipt_admission = str(
-            receipt.get("admissionNo") or receipt.get("admissionNumber") or ""
-        ).strip().lower()
-        receipt_name = str(
-            receipt.get("studentName") or receipt.get("participantName") or ""
-        ).strip().lower()
+        # Ownership by identifier only — a similar student name is never enough.
+        receipt_student_id = str(receipt.get("studentId") or "").strip().lower()
+        receipt_admission = str(receipt.get("admissionNo") or "").strip().lower()
+        if receipt_admission == admission_code or receipt_student_id == admission_code:
+            paid_total += amount
+    if paid_total <= 0:
+        return False
+    # Unparseable fee text cannot be compared; a settled admission receipt for this student is then required.
+    return required is None or paid_total >= required
 
-        if admission_code and receipt_admission and receipt_admission == admission_code:
-            return True
-        if receipt_student_id and receipt_student_id in matching_student_ids:
-            return True
-        if admission_code and receipt_student_id.lower() == admission_code:
-            return True
-        if full_name and receipt_name and (full_name in receipt_name or receipt_name in full_name):
-            return True
-    return False
+
+def _finance_fee_waiver(db: Session, campus_id, admission_id) -> FinanceRecord | None:
+    return db.scalar(
+        select(FinanceRecord).where(
+            FinanceRecord.campus_id == campus_id,
+            FinanceRecord.collection == _FEE_WAIVER_COLLECTION,
+            FinanceRecord.public_id == str(admission_id),
+        )
+    )
+
+
+def list_fee_pending_admissions(db: Session, actor: User) -> list[dict]:
+    """Not-yet-enrolled admissions whose registration fee is not cleared — Finance's waiver queue."""
+    if role_code_for(db, actor) not in FEE_WAIVER_ROLES:
+        fail(403, "forbidden", "Only Finance can review registration-fee waivers.")
+    rows = db.scalars(
+        select(Admission)
+        .where(Admission.campus_id == actor.campus_id, Admission.status != "Enrolled")
+        .order_by(Admission.created_at.desc())
+    ).all()
+    out = []
+    for row in rows:
+        if _registration_fee_cleared(db, actor, row):
+            continue
+        out.append(
+            {
+                "id": str(row.id),
+                "admissionCode": row.admission_code,
+                "studentName": _full_name(row),
+                "className": row.class_name,
+                "registrationFees": row.registration_fees or "",
+                "admissionDate": row.admission_date.isoformat() if row.admission_date else "",
+            }
+        )
+    return out
+
+
+def waive_registration_fee(db: Session, actor: User, admission_id: UUID, body: dict) -> dict:
+    """Finance records a registration-fee waiver; the admission form cannot grant one."""
+    code = role_code_for(db, actor)
+    if code not in FEE_WAIVER_ROLES:
+        fail(403, "forbidden", "Only Finance (Account Head / Finance Manager) can waive the registration fee.")
+    row = _get_admission(db, actor, admission_id)
+    if row.status == "Enrolled":
+        fail(409, "already_enrolled", "This admission is already enrolled.")
+    reason = str((body or {}).get("reason") or "").strip()
+    if len(reason) < 3:
+        fail(422, "reason_required", "A reason is required to waive the registration fee.")
+    if len(reason) > 500:
+        fail(422, "reason_too_long", "Reason can be at most 500 characters.")
+    existing = _finance_fee_waiver(db, actor.campus_id, row.id)
+    if existing is not None:
+        return {**dict(existing.body or {}), "idempotent": True}
+    record = {
+        "admissionId": str(row.id),
+        "admissionCode": row.admission_code,
+        "reason": reason,
+        "waivedByUserId": str(actor.id),
+        "waivedByEmail": actor.email or "",
+        "waivedByRole": code,
+        "waivedAt": _utcnow().isoformat(),
+    }
+    db.add(FinanceRecord(campus_id=actor.campus_id, collection=_FEE_WAIVER_COLLECTION, public_id=str(row.id), body=record))
+    write_audit(
+        db,
+        action="ADMISSION_FEE_WAIVED",
+        entity_type="admission",
+        entity_id=str(row.id),
+        actor_id=actor.id,
+        campus_id=actor.campus_id,
+        details=reason,
+    )
+    db.commit()
+    return record
 
 
 def _registration_fee_cleared(db: Session, actor: User, row: Admission) -> bool:
-    """Zero/waived fee, or a verified Finance admission/registration receipt. Do not trust Paid alone."""
+    """Zero fee, a Finance-recorded waiver, or a settled Finance receipt for this admission.
+
+    The RegFeeStatus token on fees_group (Paid / Waived) is editable by Admissions and is never trusted.
+    """
     if _registration_fee_amount_clear(row):
         return True
-    if _registration_fee_status_token(row) == "Waived":
+    if _finance_fee_waiver(db, actor.campus_id, row.id) is not None:
         return True
     return _has_verified_admission_fee_receipt(db, actor.campus_id, row)
 
@@ -832,7 +907,7 @@ def enroll_admission(db: Session, actor: User, admission_id: UUID, payload: Enro
         fail(
             409,
             "fee_pending",
-            "Registration / admission fee must be Waived, zero, or backed by a verified Finance receipt before enrolment.",
+            "Registration / admission fee must be zero, waived by Finance, or backed by a settled Finance receipt for this admission before enrolment.",
         )
 
     parent_email = payload.parent_account_email or row.parent_account_email

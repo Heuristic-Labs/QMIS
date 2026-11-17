@@ -1,4 +1,6 @@
 ﻿import React from 'react'
+import { TaskManagementRoutes } from '../Common/TaskManagement/TaskManagementRoutes'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Route, Routes as ReactRoutes, Navigate } from 'react-router-dom'
 import Dashboard from '../Pages/Driver/Dashboard'
 import VehicleDetails from '../Pages/Driver/VehicleManagement/VehicleDetails'
@@ -83,6 +85,8 @@ const DriverRoutes = () => {
             <Route path='/driver/leave-request/edit/:id' element={<EditLeaveRequest />} />
             <Route path='/driver/leave-request/view/:id' element={<ViewLeaveRequest />} />
             <Route path='*' element={<Navigate to='/driver/dashboard' replace />} />
+            {TaskManagementRoutes({ basePath: '/driver' })}
+            {staffCommonRoutes('/driver', 'driver', 'Driver')}
         </ReactRoutes>
     )
 }

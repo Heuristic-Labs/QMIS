@@ -161,7 +161,8 @@ const Attendance = () => {
                 exportModal={exportModal}
                 setExportModal={setExportModal}
                 filename='attendance'
-                rows={Array.isArray(ATTENDANCE_LIST) ? ATTENDANCE_LIST : []}
+                rows={[]}
+                unavailableReason='This page shows sample data, not live school records, so it cannot be exported.'
                 exportDescription={<>You are exporting {Array.isArray(ATTENDANCE_LIST) ? ATTENDANCE_LIST.length : 0} record(s).</>}
             />
         </section>

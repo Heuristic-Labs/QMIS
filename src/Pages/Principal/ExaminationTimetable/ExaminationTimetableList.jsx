@@ -4,6 +4,8 @@ import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar, ChevronLeft, ChevronRight, Download, Eye, Plus, EllipsisIcon } from 'lucide-react'
 import DeleteRequestModal from '../../../Common/CommonComponents/DeleteRequestModal'
+import { canShowDeleteOption } from '../../../Common/CommonComponents/approvalGates'
+import { useAuth } from '../../../context/AuthContext'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import TimeTableModal from './Components/TimeTableModal'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
@@ -18,6 +20,8 @@ import {
 import { canUseExamsApi, listExamsApi } from '../../../services/examsApi'
 
 const ExaminationTimetableList = () => {
+    const { role } = useAuth() || {}
+    const showDelete = canShowDeleteOption(role)
     const location = useLocation()
     const navigate = useNavigate()
     const { createPath, editPath, canEdit } = getExamTimetableRoutes(location.pathname)
@@ -192,7 +196,7 @@ const ExaminationTimetableList = () => {
                             {filteredRecords.length === 0 ? (
                                 <tr>
                                     <td colSpan={10} className='px-2 py-8 text-center text-[#667085]'>
-                                        No examination timetables found.
+                                        {loading ? 'Loading exams…' : loadError ? 'Exams could not be loaded.' : 'No examination timetables found.'}
                                     </td>
                                 </tr>
                             ) : (
@@ -238,9 +242,11 @@ const ExaminationTimetableList = () => {
                                                         Edit
                                                     </button>
                                                 ) : null}
-                                                <button type='button' onClick={() => setDeleteRequestModal(true)} className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'>
-                                                    Delete
-                                                </button>
+                                                {!api && showDelete ? (
+                                                    <button type='button' onClick={() => setDeleteRequestModal(true)} className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'>
+                                                        Delete
+                                                    </button>
+                                                ) : null}
                                             </Dropdown>
                                         </td>
                                     </tr>

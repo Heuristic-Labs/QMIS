@@ -75,6 +75,42 @@ export const LEAVE_ROUTE_CONFIG = {
     },
 }
 
+// Staff portals that file leave through the shared pages mounted by src/Common/staffCommonRoutes.jsx.
+export const STAFF_LEAVE_PORTALS = {
+    canteenmanager: '/canteen-manager',
+    itsupportmanager: '/it-support-manager',
+    stationerystoremanager: '/stationery-store-manager',
+    housekeepingmanager: '/housekeeping-manager',
+    maintenancemanager: '/maintenance-manager',
+    transportmanager: '/transport-manager',
+    jointdirector: '/joint-director',
+    jointdirectorassistant: '/joint-director-assistant',
+    jointdirectoraudit: '/joint-director-audit',
+    processauditor: '/process-auditor',
+    qualityauditor: '/quality-auditor',
+    hr: '/hr',
+    accounthead: '/account-head',
+    fileroom: '/file-room',
+    cctv: '/cctv-room',
+    pro: '/pro',
+    librarian: '/librarian',
+}
+Object.entries(STAFF_LEAVE_PORTALS).forEach(([role, base]) => {
+    LEAVE_ROUTE_CONFIG[role] = {
+        ...LEAVE_ROUTE_CONFIG[role],
+        myList: `${base}/leave-request/my-requests`,
+        add: `${base}/leave-request/my-requests/add`,
+        myView: `${base}/leave-request/my-requests/view`,
+    }
+})
+
+// Backend leave.chain_for sends roles without a named department head to the Director, then HR.
+const STAFF_DEFAULT_APPROVER = {
+    approverRole: ROLES.DIRECTOR,
+    requestedToLabel: 'Director',
+    submitHint: 'This request will be sent to the Director, then HR, for approval.',
+}
+
 export const LEAVE_APPROVER_CONFIG = {
     [ROLES.ADMIN]: {
         approverRole: ROLES.SUPER_ADMIN,
@@ -214,7 +250,8 @@ export const getLeaveReceivedViewPath = (roleKey, id) =>
 
 export const getLeaveApproverConfig = (submitterRole) => {
     const resolvedRole = resolveRoleKey(submitterRole)
-    return LEAVE_APPROVER_CONFIG[resolvedRole] || LEAVE_APPROVER_CONFIG[ROLES.TEACHER]
+    if (LEAVE_APPROVER_CONFIG[resolvedRole]) return LEAVE_APPROVER_CONFIG[resolvedRole]
+    return STAFF_LEAVE_PORTALS[resolvedRole] ? STAFF_DEFAULT_APPROVER : LEAVE_APPROVER_CONFIG[ROLES.TEACHER]
 }
 
 export const getSubmitterProfile = (submitterRole, authUser = {}) => {

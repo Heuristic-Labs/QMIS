@@ -10,7 +10,7 @@ import {
 
 const inputClass = 'text-sm text-[#1E1E1E] border border-[#D9D9D9] rounded-md px-3 py-3 w-full'
 
-const AddIssueBook = () => {
+const AddIssueBook = ({ listPath = '/librarian/issued-books/issued-book-list' }) => {
     const navigate = useNavigate()
     const [books, setBooks] = useState([])
     const [members, setMembers] = useState([])
@@ -20,6 +20,8 @@ const AddIssueBook = () => {
     const [dueDate, setDueDate] = useState('')
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
+    // One key per filled form so a double click or retry cannot issue two copies.
+    const [submissionKey] = useState(() => (globalThis.crypto?.randomUUID?.() || `issue-${Date.now()}-${Math.random()}`))
 
     useEffect(() => {
         hydrateLibraryFromApi().finally(() => {
@@ -34,24 +36,26 @@ const AddIssueBook = () => {
         : ''
 
     const save = async () => {
+        if (saving) return
         setSaving(true)
         setError('')
         try {
             await hydrateLibraryFromApi()
-            const result = issueLibraryBook({
+            const result = await issueLibraryBook({
                 bookId,
                 memberId,
                 memberName: selectedMember?.name,
                 memberRole: selectedMember?.role,
                 issueDate,
                 dueDate,
+                clientRequestId: submissionKey,
             })
             if (!result.success) {
                 setError(result.message)
                 return
             }
             toast.success('Book issued.')
-            navigate('/librarian/issued-books/issued-book-list')
+            navigate(listPath)
         } catch (err) {
             setError(err?.message || 'The issue could not be saved.')
         } finally {
@@ -95,7 +99,7 @@ const AddIssueBook = () => {
                 {error && <p className='text-sm text-red-600' role='alert'>{error}</p>}
             </div>
             <div className='flex justify-end gap-3'>
-                <button type='button' onClick={() => navigate('/librarian/issued-books/issued-book-list')} className='border border-[#515DEF] text-[#515DEF] px-6 py-2 rounded-md cursor-pointer'>Discard</button>
+                <button type='button' onClick={() => navigate(listPath)} className='border border-[#515DEF] text-[#515DEF] px-6 py-2 rounded-md cursor-pointer'>Discard</button>
                 <button type='button' disabled={saving} onClick={save} className='bg-[#515DEF] text-white px-6 py-2 rounded-md cursor-pointer disabled:opacity-60'>{saving ? 'Saving…' : 'Save issue'}</button>
             </div>
         </section>

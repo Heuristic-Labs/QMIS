@@ -23,3 +23,13 @@ class AttendanceUpsertIn(BaseModel):
     marks: list[AttendanceMarkIn] = Field(min_length=1)
 
     model_config = {"populate_by_name": True}
+
+
+class AttendanceSyncIn(BaseModel):
+    """Run-now biometric sync window. Empty body = today (campus time)."""
+
+    day: date | None = Field(default=None, alias="date")
+    from_date: date | None = Field(default=None, alias="fromDate")
+    to_date: date | None = Field(default=None, alias="toDate")
+
+    model_config = {"populate_by_name": True}

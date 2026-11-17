@@ -68,6 +68,14 @@ import {
     Archive,
 } from "lucide-react";
 
+// Communication / Calendar / Notifications for staff portals mounted through src/Common/staffCommonRoutes.jsx (#33).
+const staffCommonLinks = (base, { communication = true, calendar = true, notifications = true, leave = false } = {}) => [
+    ...(leave ? [{ id: "common-leave", title: "My Leave Requests", to: `${base}/leave-request/my-requests`, icon: FileText }] : []),
+    ...(communication ? [{ id: "common-communication", title: "Communication", to: `${base}/communication/inbox`, icon: MessageCircle }] : []),
+    ...(calendar ? [{ id: "common-calendar", title: "Calendar", to: `${base}/academic-calendar`, icon: CalendarDays }] : []),
+    ...(notifications ? [{ id: "common-notifications", title: "Notifications", to: `${base}/notifications`, icon: BellDot }] : []),
+];
+
 export const superAdminSidebarLinks = [
     {
         id: 1,
@@ -91,8 +99,8 @@ export const superAdminSidebarLinks = [
         to: "#0",
         icon: UserRound,
         subLinks: [
-            { icon: GraduationCap, title: "Students List", to: "/super-admin/user-database/students" },
-            { icon: UserRoundCog, title: "Employee List", to: "/super-admin/user-database/employees" },
+            { icon: GraduationCap, title: "Student Database", to: "/super-admin/user-database/students" },
+            { icon: UserRoundCog, title: "Employee Database", to: "/super-admin/user-database/employees" },
         ],
     },
     {
@@ -158,6 +166,7 @@ export const superAdminSidebarLinks = [
         to: "/super-admin/leave-request/received",
         icon: FileX,
     },
+    { id: "sa-tc-approval", title: "TC Request Approval", to: "/super-admin/tc-request-approval", icon: FileText },
     {
         id: 12,
         title: "Approvals",
@@ -291,8 +300,8 @@ export const adminSidebarLinks = [
         to: "#0",
         icon: CalendarCheck,
         subLinks: [
-            { icon: GraduationCap, title: "Students", to: "/admin/attendance/students-list" },
-            { icon: Briefcase, title: "Employees", to: "/admin/attendance/employees-list" },
+            { icon: GraduationCap, title: "Student Attendance", to: "/admin/attendance/students-list" },
+            { icon: Briefcase, title: "Employee Attendance", to: "/admin/attendance/employees-list" },
         ],
     },
     {
@@ -751,6 +760,7 @@ export const prmSidebarLinks = [
         to: "/front-office/escalation-management",
         icon: ShieldAlert,
     },
+    { id: "audit-observations", title: "Audit Observations", to: "/front-office/audit-observations", icon: ClipboardCheck },
 ];
 
 export const librarianSidebarLinks = [
@@ -830,6 +840,8 @@ export const librarianSidebarLinks = [
         to: "/librarian/escalation-management",
         icon: ShieldAlert,
     },
+    ...staffCommonLinks("/librarian", { communication: false, calendar: false, notifications: false, leave: true }),
+    { id: "audit-observations", title: "Audit Observations", to: "/librarian/audit-observations", icon: ClipboardCheck },
 ];
 
 export const gateKeeperSidebarLinks = [
@@ -1010,6 +1022,7 @@ export const gateKeeperManagerSidebarLinks = [
         to: "/gatekeeper-manager/escalation-management",
         icon: ShieldAlert,
     },
+    { id: "audit-observations", title: "Audit Observations", to: "/gatekeeper-manager/audit-observations", icon: ClipboardCheck },
 ];
 
 export const canteenManagerSidebarLinks = [
@@ -1067,6 +1080,8 @@ export const canteenManagerSidebarLinks = [
         to: "/canteen-manager/store-product-request",
         icon: Package,
     },
+    ...staffCommonLinks("/canteen-manager", { leave: true }),
+    { id: "audit-observations", title: "Audit Observations", to: "/canteen-manager/audit-observations", icon: ClipboardCheck },
 ];
 
 export const itSupportManagerSidebarLinks = [
@@ -1130,6 +1145,8 @@ export const itSupportManagerSidebarLinks = [
         to: "/it-support-manager/store-product-request",
         icon: Package,
     },
+    ...staffCommonLinks("/it-support-manager", { leave: true }),
+    { id: "audit-observations", title: "Audit Observations", to: "/it-support-manager/audit-observations", icon: ClipboardCheck },
 ];
 
 export const stationeryStoreManagerSidebarLinks = [
@@ -1233,6 +1250,8 @@ export const stationeryStoreManagerSidebarLinks = [
             { icon: ListChecks, title: "My Tasks", to: "/stationery-store-manager/task-management/my-tasks" },
         ],
     },
+    ...staffCommonLinks("/stationery-store-manager", { leave: true }),
+    { id: "audit-observations", title: "Audit Observations", to: "/stationery-store-manager/audit-observations", icon: ClipboardCheck },
 ];
 
 export const maintenanceManagerSidebarLinks = [
@@ -1306,6 +1325,8 @@ export const maintenanceManagerSidebarLinks = [
         to: "/maintenance-manager/broadcast",
         icon: Rss,
     },
+    ...staffCommonLinks("/maintenance-manager", { leave: true }),
+    { id: "audit-observations", title: "Audit Observations", to: "/maintenance-manager/audit-observations", icon: ClipboardCheck },
 ];
 
 export const housekeepingManagerSidebarLinks = [
@@ -1409,13 +1430,17 @@ export const housekeepingManagerSidebarLinks = [
         to: "/housekeeping-manager/store-product-request",
         icon: Package,
     },
+    ...staffCommonLinks("/housekeeping-manager", { leave: true }),
+    { id: "audit-observations", title: "Audit Observations", to: "/housekeeping-manager/audit-observations", icon: ClipboardCheck },
 ];
 
-export const teacherSidebarLinks = [
+// Teacher and Coordinator share one academic staff menu (#7). The Coordinator adds the supervisory pages
+// it is permitted to use (lesson plan review, section assignment, mark entry approval, exam management).
+const academicStaffSidebarLinks = (base, { supervisor = false } = {}) => [
     {
         id: 1,
         title: "Dashboard",
-        to: "/teacher/dashboard",
+        to: `${base}/dashboard`,
         icon: LayoutDashboard,
     },
     {
@@ -1424,7 +1449,7 @@ export const teacherSidebarLinks = [
         to: "#0",
         icon: CalendarCheck,
         subLinks: [
-            { icon: ClipboardList, title: "Student Attendance", to: "/teacher/attendance/class-attendance" },
+            { icon: ClipboardList, title: "Student Attendance", to: `${base}/attendance/class-attendance` },
         ],
     },
     {
@@ -1433,17 +1458,18 @@ export const teacherSidebarLinks = [
         to: "#0",
         icon: School,
         subLinks: [
-            { icon: CalendarDays, title: "My Timetable", to: "/teacher/class/class-routine" },
-            { icon: CalendarDays, title: "Class-wise Timetable", to: "/teacher/class/class-timetable" },
-            { icon: NotebookPen, title: "Lesson Plan", to: "/teacher/lesson-plan-approval" },
-            { icon: UserPlus, title: "Extended Class", to: "/teacher/class/extra-class" },
-            { icon: MonitorPlay, title: "Online Class", to: "/teacher/class/online-class" },
+            { icon: CalendarDays, title: "My Timetable", to: `${base}/class/class-routine` },
+            { icon: CalendarDays, title: "Class-wise Timetable", to: `${base}/class/class-timetable` },
+            { icon: NotebookPen, title: "Lesson Plan", to: `${base}/lesson-plan-approval` },
+            ...(supervisor ? [{ icon: ClipboardCheck, title: "Lesson Plan Review", to: "/coordinator/lesson-plan-review" }] : []),
+            { icon: UserPlus, title: "Extended Class", to: `${base}/class/extra-class` },
+            { icon: MonitorPlay, title: "Online Class", to: `${base}/class/online-class` },
         ],
     },
     {
         id: 5,
         title: "Task Management",
-        to: "/teacher/task-management/my-tasks",
+        to: `${base}/task-management/my-tasks`,
         icon: ClipboardList,
     },
     {
@@ -1452,18 +1478,20 @@ export const teacherSidebarLinks = [
         to: "#0",
         icon: GraduationCap,
         subLinks: [
-            { icon: GraduationCap, title: "Students List", to: "/teacher/user-management/students-list" },
-            { icon: UsersRound, title: "Parents List", to: "/teacher/user-management/parents-list" },
-            { icon: FileText, title: "CA / RCT", to: "/teacher/unit-tests" },
-            { icon: CalendarCheck, title: "Exam Schedule", to: "/teacher/student-evaluation/exam" },
-            { icon: CircleHelp, title: "Question Bank", to: "/teacher/student-deliverables/sample-questions" },
-            { icon: ClipboardPen, title: "Mark Entry", to: "/teacher/student-evaluation/mark-entry" },
-            { icon: BarChart3, title: "Result Summary", to: "/teacher/student-evaluation/result-summary" },
-            { icon: BarChart3, title: "Performance Analytics", to: "/teacher/student-evaluation/analytics" },
-            { icon: Sparkles, title: "Home Fun", to: "/teacher/student-deliverables/home-fun" },
-            { icon: BookOpenCheck, title: "Study Materials", to: "/teacher/student-deliverables/study-materials" },
-            { icon: Star, title: "Star of the Month", to: "/teacher/star-ratings/som-matrix" },
-            { icon: Trophy, title: "Star of the Year", to: "/teacher/star-ratings/star-of-year" },
+            { icon: GraduationCap, title: "Students List", to: `${base}/user-management/students-list` },
+            ...(supervisor ? [{ icon: UserPlus, title: "Section Assignment", to: "/coordinator/student-placement" }] : []),
+            { icon: UsersRound, title: "Parents List", to: `${base}/user-management/parents-list` },
+            { icon: FileText, title: "CA / RCT", to: `${base}/unit-tests` },
+            { icon: CalendarCheck, title: supervisor ? "Exam" : "Exam Schedule", to: `${base}/student-evaluation/exam` },
+            { icon: CircleHelp, title: "Question Bank", to: `${base}/student-deliverables/sample-questions` },
+            { icon: ClipboardPen, title: "Mark Entry", to: `${base}/student-evaluation/mark-entry` },
+            ...(supervisor ? [{ icon: ClipboardCheck, title: "Mark Entry Approval", to: "/coordinator/student-evaluation/mark-entry-approval" }] : []),
+            { icon: BarChart3, title: "Result Summary", to: `${base}/student-evaluation/result-summary` },
+            { icon: BarChart3, title: "Performance Analytics", to: `${base}/student-evaluation/analytics` },
+            { icon: Sparkles, title: "Home Fun", to: `${base}/student-deliverables/home-fun` },
+            { icon: BookOpenCheck, title: "Study Materials", to: `${base}/student-deliverables/study-materials` },
+            { icon: Star, title: "Star of the Month", to: `${base}/star-ratings/som-matrix` },
+            { icon: Trophy, title: "Star of the Year", to: `${base}/star-ratings/star-of-year` },
         ],
     },
     {
@@ -1472,149 +1500,50 @@ export const teacherSidebarLinks = [
         to: "#0",
         icon: UserRound,
         subLinks: [
-            { icon: UserRound, title: "My Profile", to: "/teacher/my-profile" },
-            { icon: CalendarCheck, title: "My Attendance", to: "/teacher/attendance/my-attendance" },
-            { icon: FileText, title: "My Leave Requests", to: "/teacher/leave-request/my-requests" },
-            { icon: ListChecks, title: "Received Leave Requests", to: "/teacher/leave-request/received" },
-            { icon: DoorOpen, title: "Apply for Relieving", to: "/teacher/relieving-application" },
-            { icon: BookMarked, title: "Books Borrowed", to: "/teacher/library/books-borrowed" },
+            { icon: UserRound, title: "My Profile", to: `${base}/my-profile` },
+            { icon: CalendarCheck, title: "My Attendance", to: `${base}/attendance/my-attendance` },
+            { icon: FileText, title: "My Leave Requests", to: `${base}/leave-request/my-requests` },
+            { icon: ListChecks, title: "Received Leave Requests", to: `${base}/leave-request/received` },
+            { icon: DoorOpen, title: "Apply for Relieving", to: `${base}/relieving-application` },
+            { icon: BookMarked, title: "Books Borrowed", to: `${base}/library/books-borrowed` },
         ],
     },
+    ...(supervisor ? [{ id: "audit-observations", title: "Audit Observations", to: "/coordinator/audit-observations", icon: ClipboardCheck }] : []),
     {
         id: 14,
         title: "Announcement",
-        to: "/teacher/announcement",
+        to: `${base}/announcement`,
         icon: Rss,
     },
     {
         id: 15,
         title: "Communication",
-        to: "/teacher/communication/inbox",
+        to: `${base}/communication/inbox`,
         icon: MessageCircle,
     },
     {
         id: 16,
         title: "Calendar",
-        to: "/teacher/academic-calendar",
+        to: `${base}/academic-calendar`,
         icon: CalendarDays,
     },
     {
         id: 17,
         title: "Notifications",
-        to: "/teacher/notifications",
+        to: `${base}/notifications`,
         icon: BellDot,
     },
     {
         id: 18,
         title: "Report Issue / Escalation",
-        to: "/teacher/escalation-management",
+        to: `${base}/escalation-management`,
         icon: ShieldAlert,
     },
 ];
 
-export const coordinatorSidebarLinks = [
-    {
-        id: 1,
-        title: "Dashboard",
-        to: "/coordinator/dashboard",
-        icon: LayoutDashboard,
-    },
-    {
-        id: 2,
-        title: "Attendance",
-        to: "#0",
-        icon: CalendarCheck,
-        subLinks: [
-            { icon: ClipboardList, title: "Student Attendance", to: "/coordinator/attendance/class-attendance" },
-        ],
-    },
-    {
-        id: 3,
-        title: "Class",
-        to: "#0",
-        icon: School,
-        subLinks: [
-            { icon: CalendarDays, title: "My Timetable", to: "/coordinator/class/class-routine" },
-            { icon: CalendarDays, title: "Class-wise Timetable", to: "/coordinator/class/class-timetable" },
-            { icon: NotebookPen, title: "Lesson Plan", to: "/coordinator/lesson-plan-approval" },
-            { icon: ClipboardCheck, title: "Lesson Plan Review", to: "/coordinator/lesson-plan-review" },
-            { icon: UserPlus, title: "Extended Class", to: "/coordinator/class/extra-class" },
-            { icon: MonitorPlay, title: "Online Class", to: "/coordinator/class/online-class" },
-        ],
-    },
-    {
-        id: 5,
-        title: "Task Management",
-        to: "/coordinator/task-management/my-tasks",
-        icon: ClipboardList,
-    },
-    {
-        id: 7,
-        title: "Student",
-        to: "#0",
-        icon: GraduationCap,
-        subLinks: [
-            { icon: GraduationCap, title: "Students List", to: "/coordinator/user-management/students-list" },
-            { icon: UserPlus, title: "Section Assignment", to: "/coordinator/student-placement" },
-            { icon: UsersRound, title: "Parents List", to: "/coordinator/user-management/parents-list" },
-            { icon: FileText, title: "CA / RCT", to: "/coordinator/unit-tests" },
-            { icon: CalendarCheck, title: "Exam", to: "/coordinator/student-evaluation/exam" },
-            { icon: CircleHelp, title: "Question Bank", to: "/coordinator/student-deliverables/sample-questions" },
-            { icon: ClipboardPen, title: "Mark Entry", to: "/coordinator/student-evaluation/mark-entry" },
-            { icon: ClipboardCheck, title: "Mark Entry Approval", to: "/coordinator/student-evaluation/mark-entry-approval" },
-            { icon: BarChart3, title: "Result Summary", to: "/coordinator/student-evaluation/result-summary" },
-            { icon: NotebookPen, title: "Lesson Plan Review", to: "/coordinator/lesson-plan-review" },
-            { icon: BarChart3, title: "Performance Analytics", to: "/coordinator/student-evaluation/analytics" },
-            { icon: Sparkles, title: "Home Fun", to: "/coordinator/student-deliverables/home-fun" },
-            { icon: BookOpenCheck, title: "Study Materials", to: "/coordinator/student-deliverables/study-materials" },
-            { icon: Star, title: "Star of the Month", to: "/coordinator/star-ratings/som-matrix" },
-            { icon: Trophy, title: "Star of the Year", to: "/coordinator/star-ratings/star-of-year" },
-        ],
-    },
-    {
-        id: 19,
-        title: "My Profile",
-        to: "#0",
-        icon: UserRound,
-        subLinks: [
-            { icon: UserRound, title: "My Profile", to: "/coordinator/my-profile" },
-            { icon: CalendarCheck, title: "My Attendance", to: "/coordinator/attendance/my-attendance" },
-            { icon: FileText, title: "My Leave Requests", to: "/coordinator/leave-request/my-requests" },
-            { icon: ListChecks, title: "Received Leave Requests", to: "/coordinator/leave-request/received" },
-            { icon: BookMarked, title: "Books Borrowed", to: "/coordinator/library/books-borrowed" },
-        ],
-    },
-    {
-        id: 14,
-        title: "Announcement",
-        to: "/coordinator/announcement",
-        icon: Rss,
-    },
-    {
-        id: 15,
-        title: "Communication",
-        to: "/coordinator/communication/inbox",
-        icon: MessageCircle,
-    },
-    {
-        id: 16,
-        title: "Calendar",
-        to: "/coordinator/academic-calendar",
-        icon: CalendarDays,
-    },
-    {
-        id: 17,
-        title: "Notifications",
-        to: "/coordinator/notifications",
-        icon: BellDot,
-    },
-    {
-        id: 18,
-        title: "Report Issue / Escalation",
-        to: "/coordinator/escalation-management",
-        icon: ShieldAlert,
-    },
-];
+export const teacherSidebarLinks = academicStaffSidebarLinks("/teacher");
+
+export const coordinatorSidebarLinks = academicStaffSidebarLinks("/coordinator", { supervisor: true });
 
 export const transportManagerSidebarLinks = [
     {
@@ -1729,6 +1658,8 @@ export const transportManagerSidebarLinks = [
         to: "/transport-manager/broadcast",
         icon: Rss,
     },
+    ...staffCommonLinks("/transport-manager", { leave: true }),
+    { id: "audit-observations", title: "Audit Observations", to: "/transport-manager/audit-observations", icon: ClipboardCheck },
 ];
 
 export const jointDirectorSidebarLinks = [
@@ -1790,6 +1721,8 @@ export const jointDirectorSidebarLinks = [
         to: "/joint-director/broadcast",
         icon: Rss,
     },
+    ...staffCommonLinks("/joint-director", { leave: true }),
+    { id: "lost-found", title: "Lost & Found", to: "/joint-director/lost-found", icon: Search },
 ];
 
 export const jointDirectorAssistantSidebarLinks = [
@@ -1850,6 +1783,8 @@ export const jointDirectorAssistantSidebarLinks = [
         to: "/joint-director-assistant/broadcast",
         icon: Rss,
     },
+    { id: "jda-gate-pass", title: "Gate Pass", to: "/joint-director-assistant/gate-pass", icon: DoorOpen },
+    ...staffCommonLinks("/joint-director-assistant", { leave: true }),
 ];
 
 export const jointDirectorAuditSidebarLinks = [
@@ -1956,6 +1891,7 @@ export const jointDirectorAuditSidebarLinks = [
         to: "/joint-director-audit/broadcast",
         icon: Rss,
     },
+    ...staffCommonLinks("/joint-director-audit", { leave: true }),
 ];
 
 export const processAuditorSidebarLinks = [
@@ -2035,6 +1971,7 @@ export const processAuditorSidebarLinks = [
             { icon: ListChecks, title: "My Tasks", to: "/process-auditor/task-management/my-tasks" },
         ],
     },
+    ...staffCommonLinks("/process-auditor", { communication: false, leave: true }),
 ];
 
 export const qualityAuditorSidebarLinks = [
@@ -2114,6 +2051,7 @@ export const qualityAuditorSidebarLinks = [
             { icon: ListChecks, title: "My Tasks", to: "/quality-auditor/task-management/my-tasks" },
         ],
     },
+    ...staffCommonLinks("/quality-auditor", { communication: false, leave: true }),
 ];
 
 export const hrSidebarLinks = [
@@ -2185,7 +2123,7 @@ export const hrSidebarLinks = [
     },
     { id: 9, title: "Disciplinary Action", to: "/hr/disciplinary", icon: ShieldAlert },
     { id: 10, title: "Exit Formalities", to: "/hr/exit", icon: DoorOpen },
-    { id: "hr-relieving-app", title: "Staff Relieving Applications", to: "/hr/relieving-application", icon: FileText },
+    { id: "hr-relieving-app", title: "Apply for Relieving", to: "/hr/relieving-application", icon: FileText },
     { id: 11, title: "Reports", to: "/hr/reports", icon: BarChart3 },
     {
         id: 12, title: "Notifications / Announcements", to: "#0", icon: BellDot,
@@ -2194,6 +2132,8 @@ export const hrSidebarLinks = [
             { icon: Rss, title: "Announcements", to: "/hr/announcements" },
         ],
     },
+    ...staffCommonLinks("/hr", { notifications: false, leave: true }),
+    { id: "audit-observations", title: "Audit Observations", to: "/hr/audit-observations", icon: ClipboardCheck },
 ];
 
 export const accountHeadSidebarLinks = [
@@ -2225,6 +2165,12 @@ export const accountHeadSidebarLinks = [
         id: 31,
         title: "Admission Referrals",
         to: "/account-head/admission-referrals",
+        icon: UserPlus,
+    },
+    {
+        id: "account-fee-waivers",
+        title: "Registration Fee Waivers",
+        to: "/account-head/admission-fee-waivers",
         icon: UserPlus,
     },
     {
@@ -2292,6 +2238,8 @@ export const accountHeadSidebarLinks = [
         to: "/account-head/mfp",
         icon: FileText,
     },
+    ...staffCommonLinks("/account-head", { leave: true }),
+    { id: "audit-observations", title: "Audit Observations", to: "/account-head/audit-observations", icon: ClipboardCheck },
 ];
 
 export const proSidebarLinks = [
@@ -2343,6 +2291,17 @@ export const proSidebarLinks = [
         to: "/pro/settings",
         icon: Settings,
     },
+    {
+        id: "pro-task-management",
+        title: "Task Management",
+        to: "#0",
+        icon: ClipboardList,
+        subLinks: [
+            { icon: ClipboardList, title: "Assign Tasks", to: "/pro/task-management/assign-tasks" },
+            { icon: ListChecks, title: "My Tasks", to: "/pro/task-management/my-tasks" },
+        ],
+    },
+    ...staffCommonLinks("/pro", { communication: false, leave: true }),
 ];
 
 export const cctvRoomSidebarLinks = [
@@ -2406,6 +2365,7 @@ export const cctvRoomSidebarLinks = [
         to: "/cctv-room/settings",
         icon: Settings,
     },
+    ...staffCommonLinks("/cctv-room", { leave: true }),
 ];
 
 export const fileRoomSidebarLinks = [
@@ -2469,6 +2429,8 @@ export const fileRoomSidebarLinks = [
         to: "/file-room/settings",
         icon: Settings,
     },
+    ...staffCommonLinks("/file-room", { leave: true }),
+    { id: "audit-observations", title: "Audit Observations", to: "/file-room/audit-observations", icon: ClipboardCheck },
 ];
 
 export const driverSidebarLinks = [
@@ -2533,6 +2495,8 @@ export const driverSidebarLinks = [
         to: "/driver/leave-request",
         icon: CalendarOff,
     },
+    { id: "driver-my-tasks", title: "Task Management", to: "/driver/task-management/my-tasks", icon: ClipboardList },
+    ...staffCommonLinks("/driver"),
 ];
 
 export const directorSidebarLinks = [
@@ -2679,6 +2643,7 @@ export const directorSidebarLinks = [
         to: "/director/escalation-management",
         icon: ShieldAlert,
     },
+    { id: "lost-found", title: "Lost & Found", to: "/director/lost-found", icon: Search },
 ];
 
 export const principalSidebarLinks = [
@@ -2860,6 +2825,7 @@ export const principalSidebarLinks = [
         to: "/principal/escalation-management",
         icon: ShieldAlert,
     },
+    { id: "audit-observations", title: "Audit Observations", to: "/principal/audit-observations", icon: ClipboardCheck },
 ];
 
 export const roleBasedSidebarLinks = {

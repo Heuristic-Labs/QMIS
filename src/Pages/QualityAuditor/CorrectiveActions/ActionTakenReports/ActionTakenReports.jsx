@@ -5,11 +5,12 @@ import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar, ChevronLeft, ChevronRight, Download, EllipsisIcon, Search } from 'lucide-react'
 import Dropdown from '../../../../Common/CommonComponents/Dropdown'
 import ExportModal from '../../../../Common/CommonComponents/ExportModal'
-import { getAtrRecords, DEPARTMENTS, ATR_STATUSES, statusBadgeColor } from './atrData'
+import { getAtrRecords, getAtrLoadState, hydrateFromApi, DEPARTMENTS, ATR_STATUSES, statusBadgeColor } from './atrData'
 
 const ActionTakenReports = () => {
     const location = useLocation()
     const [records, setRecords] = useState(() => getAtrRecords())
+    const [loadState, setLoadState] = useState(() => getAtrLoadState())
     const [searchInput, setSearchInput] = useState('')
     const [appliedSearch, setAppliedSearch] = useState('')
     const [department, setDepartment] = useState('')
@@ -19,8 +20,20 @@ const ActionTakenReports = () => {
     const [exportModal, setExportModal] = useState(false)
 
     useEffect(() => {
-        setRecords(getAtrRecords())
+        let active = true
+        setLoadState(getAtrLoadState())
+        hydrateFromApi().finally(() => {
+            if (!active) return
+            setRecords(getAtrRecords())
+            setLoadState(getAtrLoadState())
+        })
+        return () => {
+            active = false
+        }
     }, [location.pathname])
+
+    const loading = loadState.api && (loadState.status === 'idle' || loadState.status === 'loading')
+    const loadFailed = loadState.api && loadState.status === 'failed'
 
     const clearFilters = () => {
         setSearchInput('')
@@ -154,7 +167,20 @@ const ActionTakenReports = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {filtered.map((record) => (
+                            {loading && (
+                                <tr><td colSpan={10} className='px-2 py-6 text-center text-[#667085]'>Loading action taken reports…</td></tr>
+                            )}
+                            {loadFailed && (
+                                <tr><td colSpan={10} className='px-2 py-6 text-center text-[#B42318]'>
+                                    Could not load action taken reports from the server{loadState.error ? `: ${loadState.error}` : ''}. Refresh to try again.
+                                </td></tr>
+                            )}
+                            {!loading && !loadFailed && filtered.length === 0 && (
+                                <tr><td colSpan={10} className='px-2 py-6 text-center text-[#667085]'>
+                                    {records.length === 0 ? 'No action taken reports yet.' : 'No records match the selected filters.'}
+                                </td></tr>
+                            )}
+                            {!loading && !loadFailed && filtered.map((record) => (
                                 <tr key={record.id} className='border-b text-[#667085] border-[#f2f4f7] hover:bg-[#f2f4f7]'>
                                     <td className='px-2 py-4 font-medium text-[#515DEF] rounded-s-lg whitespace-nowrap'>{record.atrNumber}</td>
                                     <td className='px-2 py-4 whitespace-nowrap'>{record.observationId}</td>

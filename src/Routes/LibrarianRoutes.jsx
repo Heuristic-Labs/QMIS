@@ -1,4 +1,6 @@
 import React from 'react'
+import AssignedAuditObservations from '../Common/auditDomain/AssignedAuditObservations'
+import { staffCommonRoutes } from '../Common/staffCommonRoutes'
 import { Navigate, Route, Routes as ReactRoutes } from 'react-router-dom'
 import Dashboard from '../Pages/Librarian/Dashboard/Dashboard'
 import BookList from '../Pages/Librarian/BookManagement/BookList/BookList'
@@ -74,6 +76,8 @@ const LibrarianRoutes = () => {
             <Route path="/librarian/escalation-management/view/:id" element={<ViewEscalation />} />
 
             <Route path="*" element={<Navigate to="/librarian/dashboard" replace />} />
+            {staffCommonRoutes('/librarian', 'librarian', 'Librarian', { communication: false, calendar: false, notifications: false, leaveKey: 'librarian' })}
+            <Route path="/librarian/audit-observations" element={<AssignedAuditObservations />} />
         </ReactRoutes>
     )
 }

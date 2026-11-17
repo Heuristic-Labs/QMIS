@@ -1,9 +1,12 @@
 import {
     canUseAcademicsApi,
+    deleteAcademicsRecordApi,
     listAcademicsCollectionApi,
     replaceAcademicsCollectionApi,
     stripAcademicsMeta,
+    updateAcademicsRecordApi,
 } from '../../../services/academicsApi'
+import { REPLACE_BLOCKED_MESSAGE } from '../../../services/campusLoadGuard'
 import {
     getClasses as getCatalogClasses,
     getSections as getCatalogSections,
@@ -21,6 +24,8 @@ export const VENUES = [
 ]
 
 let apiMemory = null
+// True only after a successful server list; a failed load leaves [] which must never be PUT back.
+let loaded = false
 let hydratePromise = null
 let persistPromise = null
 
@@ -95,8 +100,11 @@ export const SUBJECTS = FALLBACK_SUBJECTS
 
 export const clearExtraClassMemory = () => {
     apiMemory = null
+    loaded = false
     emitUpdated()
 }
+
+export const isExtraClassStoreLoaded = () => !canUseAcademicsApi() || loaded
 
 export const hydrateExtraClassesFromApi = async ({ force = false } = {}) => {
     if (!canUseAcademicsApi()) return false
@@ -112,6 +120,7 @@ export const hydrateExtraClassesFromApi = async ({ force = false } = {}) => {
     hydratePromise = listAcademicsCollectionApi('extra-classes')
         .then((rows) => {
             apiMemory = cleanList(rows).map(normalizeRecord).filter((item) => item.id)
+            loaded = true
             purgeBrowserCopies()
             emitUpdated()
             return true
@@ -146,6 +155,8 @@ export const getExtraClasses = () => {
 export const saveExtraClasses = async (records) => {
     const list = (Array.isArray(records) ? records : []).map(normalizeRecord).filter((item) => item.id)
     if (canUseAcademicsApi()) {
+        if (!loaded) throw new Error(REPLACE_BLOCKED_MESSAGE)
+        const previous = apiMemory
         apiMemory = list
         emitUpdated()
         persistPromise = replaceAcademicsCollectionApi('extra-classes', cleanList(list))
@@ -155,6 +166,11 @@ export const saveExtraClasses = async (records) => {
                 }
                 emitUpdated()
                 return apiMemory
+            })
+            .catch((error) => {
+                apiMemory = previous
+                emitUpdated()
+                throw error
             })
             .finally(() => {
                 persistPromise = null
@@ -211,11 +227,27 @@ export const addExtraClass = async (payload, meta = {}) => {
     return record
 }
 
+const EDITABLE_FIELDS = ['subject', 'className', 'section', 'topic', 'date', 'startTime', 'endTime', 'venue', 'reason']
+
 export const updateExtraClass = async (id, payload) => {
-    if (canUseAcademicsApi()) {
-        await hydrateExtraClassesFromApi()
-    }
     const key = String(id || '')
+    if (canUseAcademicsApi()) {
+        // Server validates, checks owner/scope (403) and audits; only its saved row is shown as success.
+        const patch = Object.fromEntries(
+            EDITABLE_FIELDS.filter((field) => payload?.[field] !== undefined).map((field) => [field, payload[field]]),
+        )
+        const current = getExtraClassById(key)
+        const saved = await updateAcademicsRecordApi('extra-classes', current?.id || key, patch)
+        const record = normalizeRecord(stripAcademicsMeta(saved))
+        if (Array.isArray(apiMemory)) {
+            const index = apiMemory.findIndex((item) => item.id === record.id)
+            apiMemory = index < 0
+                ? [record, ...apiMemory]
+                : apiMemory.map((item, i) => (i === index ? record : item))
+        }
+        emitUpdated()
+        return record
+    }
     const existing = getExtraClasses()
     const index = existing.findIndex((item) => item.id === key || item.extraClassId === key)
     if (index < 0) return null
@@ -237,10 +269,13 @@ export const updateExtraClass = async (id, payload) => {
 }
 
 export const deleteExtraClass = async (id) => {
-    if (canUseAcademicsApi()) {
-        await hydrateExtraClassesFromApi()
-    }
     const key = String(id || '')
+    if (canUseAcademicsApi()) {
+        const current = getExtraClassById(key)
+        await deleteAcademicsRecordApi('extra-classes', current?.id || key)
+        await hydrateExtraClassesFromApi({ force: true })
+        return
+    }
     const next = getExtraClasses().filter((item) => item.id !== key && item.extraClassId !== key)
     await saveExtraClasses(next)
 }

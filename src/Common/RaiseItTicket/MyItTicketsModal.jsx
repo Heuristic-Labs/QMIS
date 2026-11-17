@@ -4,6 +4,9 @@ import { listMyTickets } from '../demoDomain/itTickets'
 
 const STATUS_COLORS = {
     Open: 'bg-[#2196F333] text-[#2196F3]',
+    Raised: 'bg-[#2196F333] text-[#2196F3]',
+    Assigned: 'bg-[#9C27B033] text-[#9C27B0]',
+    'Confirmed by Requester': 'bg-[#4CAF5033] text-[#4CAF50]',
     'In Progress': 'bg-[#FF980033] text-[#FF9800]',
     Pending: 'bg-[#FF980033] text-[#FF9800]',
     Resolved: 'bg-[#4CAF5033] text-[#4CAF50]',
@@ -55,8 +58,8 @@ export default function MyItTicketsModal({ onClose }) {
             <div className='relative z-10 w-full max-w-3xl bg-white rounded-2xl shadow-lg p-5 max-h-[85vh] overflow-y-auto'>
                 <div className='flex items-start justify-between gap-4'>
                     <div>
-                        <h3 className='text-lg font-semibold text-black'>My Requests</h3>
-                        <p className='text-xs text-[#667085] mt-1'>Requests you raised, with the latest status and remarks from the support team.</p>
+                        <h3 className='text-lg font-semibold text-black'>My Tickets</h3>
+                        <p className='text-xs text-[#667085] mt-1'>Tickets you raised, with the latest status and remarks from the department handling them.</p>
                     </div>
                     <button type='button' onClick={onClose} className='border border-[#515DEF] text-[#515DEF] px-3 py-1.5 rounded-md text-sm cursor-pointer'>Close</button>
                 </div>
@@ -66,7 +69,7 @@ export default function MyItTicketsModal({ onClose }) {
                 ) : state.error ? (
                     <p className='text-sm text-[#B42318] mt-6'>{state.error}</p>
                 ) : state.rows.length === 0 ? (
-                    <p className='text-sm text-[#667085] mt-6'>You have not raised any requests yet. Use Raise Request in this menu.</p>
+                    <p className='text-sm text-[#667085] mt-6'>You have not raised any tickets yet. Use Raise Ticket in this menu.</p>
                 ) : (
                     <div className='relative overflow-x-auto mt-4'>
                         <table className='w-full text-sm text-left'>
@@ -78,7 +81,7 @@ export default function MyItTicketsModal({ onClose }) {
                                     <th className='px-2 py-3 text-[#0C1E5B] font-medium uppercase'>Priority</th>
                                     <th className='px-2 py-3 text-[#0C1E5B] font-medium uppercase'>Status</th>
                                     <th className='px-2 py-3 text-[#0C1E5B] font-medium uppercase'>Raised</th>
-                                    <th className='px-2 py-3 text-[#0C1E5B] font-medium uppercase rounded-e-lg'>IT Remarks</th>
+                                    <th className='px-2 py-3 text-[#0C1E5B] font-medium uppercase rounded-e-lg'>Remarks</th>
                                 </tr>
                             </thead>
                             <tbody>

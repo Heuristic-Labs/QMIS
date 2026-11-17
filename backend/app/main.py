@@ -16,6 +16,7 @@ from app.api.v1.endpoints.documents import router as documents_router
 from app.api.v1.endpoints.front_office import router as front_office_router
 from app.api.v1.endpoints.academics_collections import router as academics_collections_router
 from app.api.v1.endpoints.ops_collections import router as ops_collections_router
+from app.api.v1.endpoints.library import router as library_router
 from app.api.v1.endpoints.campus_audit_collections import router as campus_audit_collections_router
 from app.api.v1.endpoints.protrack import router as protrack_router
 from app.api.v1.endpoints.geo import router as geo_router
@@ -39,6 +40,8 @@ from app.core.database import SessionLocal, engine
 from app.models import Base
 from app.services.admissions_migrate import ensure_admissions_schema
 from app.services.attendance_migrate import ensure_attendance_schema
+from app.services.attendance_scheduler import start_attendance_auto_sync, stop_attendance_auto_sync
+from app.services.communication_migrate import ensure_communication_schema
 from app.services.exams_migrate import ensure_exams_schema
 from app.services.hr_migrate import ensure_hr_employee_columns
 from app.services.masters_migrate import ensure_masters_schema
@@ -58,6 +61,7 @@ def init_db() -> None:
     ensure_masters_schema()
     ensure_exams_schema()
     ensure_attendance_schema()
+    ensure_communication_schema()
     ensure_tc_schema()
     warn_if_schema_behind()
     db = SessionLocal()
@@ -70,7 +74,11 @@ def init_db() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
-    yield
+    auto_sync = start_attendance_auto_sync()
+    try:
+        yield
+    finally:
+        await stop_attendance_auto_sync(auto_sync)
 
 
 app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
@@ -108,6 +116,7 @@ app.include_router(dashboard_router)
 app.include_router(front_office_router)
 app.include_router(academics_collections_router)
 app.include_router(ops_collections_router)
+app.include_router(library_router)
 app.include_router(campus_audit_collections_router)
 app.include_router(protrack_router)
 app.include_router(geo_router)

@@ -85,6 +85,19 @@ const ViewIssueReturn = () => {
                         </Section>
                     )}
 
+                    {record.issuedQuantity != null && (
+                        <Section title='Reconciliation Against Given Entry'>
+                            <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'>
+                                <Field label='Given Entry' value={record.originalIssueRef} />
+                                <Field label='Quantity Given' value={record.issuedQuantity} />
+                                <Field label='Received Before This Entry' value={record.receivedBefore} />
+                                <Field label='Received To Date' value={record.receivedToDate} />
+                                <Field label='Balance Outstanding' value={record.balanceQuantity} />
+                                <Field label='Reconciliation' value={record.reconciliationStatus} />
+                            </div>
+                        </Section>
+                    )}
+
                     <Section title='Dates & Status'>
                         <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'>
                             <Field label='Issue Date' value={record.issueDate} />

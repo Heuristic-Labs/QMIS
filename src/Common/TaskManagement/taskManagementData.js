@@ -1,4 +1,5 @@
 import { ApiError, getAccessToken } from '../../services/apiClient'
+import { uploadFileWithProgress } from '../../services/filesApi'
 import {
     canUseTasksApi,
     createTaskApi,
@@ -109,6 +110,7 @@ export const mapApiTask = (raw, { mine = false, assignedByMe = false } = {}) => 
         remark: raw.remark || '',
         completedAt: raw.completedAt || null,
         history: Array.isArray(raw.history) ? raw.history : undefined,
+        attachments: Array.isArray(raw.attachments) ? raw.attachments : [],
         fromApi: true,
         mine,
         assignedByMe,
@@ -176,13 +178,51 @@ export const assignTasksViaApi = async ({ title, description, priority, dueDate,
                 dueDate,
                 clientRef: clientRefs[person.id],
             })
-            created.push({ userId: person.id, name: person.name, taskId: task.taskId, replayed: Boolean(task.idempotentReplay) })
+            created.push({
+                userId: person.id,
+                name: person.name,
+                id: task.id,
+                taskId: task.taskId,
+                replayed: Boolean(task.idempotentReplay),
+            })
         } catch (error) {
             failed.push({ userId: person.id, name: person.name, ...describeFailure(error) })
         }
     }
     if (created.length) await hydrateTasksFromApi()
     return { created, failed }
+}
+
+export const TASK_ATTACHMENT_RESOURCE = 'task-attachment'
+
+/**
+ * Uploads every chosen file to every created task (the server links one stored file to one task).
+ * `done` maps task id -> Set of file positions already stored, so a retry never uploads a file twice.
+ * Returns the failures [{ id, taskId, name, fileName, message }] and never throws.
+ */
+export const uploadTaskAttachmentsViaApi = async (createdTasks, files, done) => {
+    const failures = []
+    for (const item of createdTasks) {
+        if (!item.id) continue
+        const stored = done[item.id] || (done[item.id] = new Set())
+        for (const [index, file] of files.entries()) {
+            if (stored.has(index)) continue
+            try {
+                await uploadFileWithProgress(file, { resourceType: TASK_ATTACHMENT_RESOURCE, resourceId: item.id })
+                stored.add(index)
+            } catch (error) {
+                failures.push({
+                    id: item.id,
+                    taskId: item.taskId,
+                    name: item.name,
+                    fileName: file.name,
+                    message: error?.message || 'Upload failed.',
+                })
+            }
+        }
+    }
+    if (files.length && createdTasks.length) await hydrateTasksFromApi()
+    return failures
 }
 
 /** Moves a task to 'In Progress' or 'Completed' (display labels accepted). Returns { ok, error } and never throws. */

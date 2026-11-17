@@ -95,9 +95,18 @@ const RequestApprovals = () => {
     )
 
     const handleDecision = async (requestId, status) => {
+        let remark = ''
+        if (String(status || '').toLowerCase() === 'rejected') {
+            remark = window.prompt('Rejection reason (required):', '')
+            if (remark == null) return
+            if (!remark.trim()) {
+                toast.error('A rejection reason is required.')
+                return
+            }
+        }
         setBusyId(requestId)
         try {
-            const result = await updateApprovalRequestStatus(requestId, status)
+            const result = await updateApprovalRequestStatus(requestId, status, remark.trim())
             if (result?.success === false) {
                 toast.error(result.message || 'Could not update this request.')
                 return

@@ -66,9 +66,17 @@ const OBS_NUMBER_COUNTER_KEY = 'process-auditor-inline-obs-counter'
 
 export const resolveReportTo = (assignTo) => REPORT_TO_MAP[assignTo] ?? ''
 
-export const generateObservationNumber = () => {
+/** Next observation number; `takenNumbers` are numbers already used on the server (any auditor, any device). */
+export const generateObservationNumber = (takenNumbers = []) => {
     const year = new Date().getFullYear()
-    let counter = Number(localStorage.getItem(OBS_NUMBER_COUNTER_KEY) ?? 151)
+    const prefix = `OBS-${year}-`
+    const highestTaken = takenNumbers.reduce((max, value) => {
+        const text = String(value || '')
+        if (!text.startsWith(prefix)) return max
+        const num = Number(text.slice(prefix.length))
+        return Number.isFinite(num) ? Math.max(max, num) : max
+    }, 0)
+    let counter = Math.max(Number(localStorage.getItem(OBS_NUMBER_COUNTER_KEY) ?? 151), highestTaken)
     counter += 1
     localStorage.setItem(OBS_NUMBER_COUNTER_KEY, String(counter))
     return `OBS-${year}-${String(counter).padStart(5, '0')}`

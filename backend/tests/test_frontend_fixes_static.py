@@ -21,6 +21,30 @@ def _read(rel: str) -> str:
     return (SRC / rel).read_text(encoding="utf-8")
 
 
+_SIDEBAR_CACHE: dict[str, list[str]] = {}
+
+
+def _sidebar_destinations(export: str) -> list[str]:
+    """Every `to` in one exported sidebar menu, evaluated with Node (menus are built by shared helpers)."""
+    if not _SIDEBAR_CACHE:
+        node = shutil.which("node")
+        if not node:
+            pytest.skip("Node is not available to evaluate the sidebar menus.")
+        module = (SRC / "Common/CommonSidebar/Components/sidebarLinks.js").resolve().as_uri()
+        script = (
+            "const s = await import(process.argv[1]);"
+            "const flat = (l) => (l || []).flatMap((x) => [x.to, ...flat(x.subLinks)]).filter(Boolean);"
+            "const out = {}; for (const [k, v] of Object.entries(s)) if (Array.isArray(v)) out[k] = flat(v);"
+            "console.log(JSON.stringify(out));"
+        )
+        result = subprocess.run(
+            [node, "--input-type=module", "-e", script, module], capture_output=True, text=True, cwd=ROOT, timeout=120
+        )
+        assert result.returncode == 0, result.stderr
+        _SIDEBAR_CACHE.update(json.loads(result.stdout))
+    return _SIDEBAR_CACHE[export]
+
+
 def _code(rel: str) -> str:
     """Source without line comments, so commented-out code cannot satisfy a check."""
     return "\n".join(line for line in _read(rel).splitlines() if not line.lstrip().startswith("//"))
@@ -265,10 +289,10 @@ def test_routes_removed_by_the_snapshot_commit_are_back():
     for path in ("/coordinator/student-placement", "/coordinator/student-placement/promote",
                  "/coordinator/class/class-timetable", "/coordinator/class/edit-class-timetable/:id"):
         assert f'path="{path}"' in coordinator, path
-    sidebar = _read("Common/CommonSidebar/Components/sidebarLinks.js")
-    assert 'to: "/director/class-timetable-approvals"' in sidebar
-    assert 'to: "/coordinator/student-placement"' in sidebar
-    assert 'to: "/coordinator/class/class-timetable"' in sidebar
+    assert "/director/class-timetable-approvals" in _sidebar_destinations("directorSidebarLinks")
+    coordinator_menu = _sidebar_destinations("coordinatorSidebarLinks")
+    assert "/coordinator/student-placement" in coordinator_menu
+    assert "/coordinator/class/class-timetable" in coordinator_menu
 
 
 def test_principal_edit_timetable_route_exists():
@@ -313,7 +337,10 @@ def test_portal_profiles_keep_placement_status():
 def test_lesson_plans_enter_approval_and_decisions_are_saved_on_the_server():
     code = _code("Common/LessonPlanApproval/lessonPlanApprovalData.js")
     add = code[code.index("export const addLessonPlan") : code.index("export const addLessonPlans")]
-    assert "await submitLessonPlanApi(created.id)" in add
+    # Draft is created, optional attachment uploaded, then the plan enters the approval chain.
+    assert "createLessonPlanApi" in add
+    assert "await submitLessonPlanApi(plan.id)" in add or "await submitLessonPlanApi(created.id)" in add
+    assert "lesson-plan-attachment" in add or "LESSON_PLAN_ATTACHMENT_RESOURCE" in add
     decide = code[code.index("export const updateLessonPlanStatus") : code.index("export const getSummaryCounts")]
     assert "decideLessonPlanApi(plan.approvalId" in decide
     done = code[code.index("export const markLessonPlanAsDone") : code.index("export const emptyLessonPlanFilters")]
@@ -425,6 +452,148 @@ def test_it_request_pages_save_and_read_saved_records():
     data = _code("Pages/ITSupportManager/RequestsApprovals/requestsData.js")
     assert "getRequests().find((entry) => entry.requestId === id)" in data
     assert "REQUESTS.find(" not in data
+
+
+# --- HK / Canteen Add Request really saves (same pattern as IT) ----------------------------------------
+
+HK_REQUEST_SCRIPT = """
+const path = require('path');
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+globalThis.sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+globalThis.window = globalThis;
+globalThis.window.dispatchEvent = () => true;
+const data = require(path.join(process.env.QMIS_SRC, 'Pages/HousekeepingManager/RequestsApprovals/requestsData.js'));
+(async () => {
+  const before = data.getRequests().length;
+  const missingType = data.validateRequestForm({ ...data.EMPTY_REQUEST_FORM, title: 't', description: 'd', priority: 'High' });
+  const first = await data.addRequest({ ...data.EMPTY_REQUEST_FORM, requestType: 'Purchase', title: ' Mop heads ',
+    description: 'Replace worn heads', priority: 'High', estimatedAmount: 'Rs 12,400', quotationName: 'q.pdf',
+    supportingNames: ['a.pdf'], lineItems: [{ item: 'Mop Head', quantity: '40', estimatedCost: 'Rs 5,800' }] }, { requestedBy: 'HK Desk' });
+  const second = await data.addRequest({ ...data.EMPTY_REQUEST_FORM, requestType: 'Stock Replenishment', title: 'Bags',
+    description: 'Garbage bags', priority: 'Medium' });
+  process.stdout.write(JSON.stringify({ before, missingType, first, second, after: data.getRequests().length,
+    found: data.getRequestById(first.record.requestId) }));
+})().catch((e) => { process.stderr.write(String((e && e.stack) || e)); process.exit(1); });
+"""
+
+CANTEEN_REQUEST_SCRIPT = """
+const path = require('path');
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+globalThis.sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+globalThis.window = globalThis;
+globalThis.window.dispatchEvent = () => true;
+const data = require(path.join(process.env.QMIS_SRC, 'Pages/CanteenManager/RequestsApprovals/requestsData.js'));
+(async () => {
+  const before = data.getRequests().length;
+  const missingType = data.validateRequestForm({ ...data.EMPTY_REQUEST_FORM, title: 't', description: 'd', priority: 'High' });
+  const first = await data.addRequest({ ...data.EMPTY_REQUEST_FORM, requestTypeFull: 'Stock Purchase', title: ' Rice restock ',
+    description: 'Basmati rice', priority: 'High', estimatedAmount: 'Rs 45,000' }, { requestedBy: 'Canteen Desk' });
+  const second = await data.addRequest({ ...data.EMPTY_REQUEST_FORM, requestTypeFull: 'Maintenance', title: 'Fridge gas',
+    description: 'Refill', priority: 'Urgent' });
+  process.stdout.write(JSON.stringify({ before, missingType, first, second, after: data.getRequests().length,
+    found: data.getRequestById(first.record.requestId) }));
+})().catch((e) => { process.stderr.write(String((e && e.stack) || e)); process.exit(1); });
+"""
+
+
+@pytest.fixture(scope="module")
+def hk_request_results(tmp_path_factory):
+    if not JITI:
+        pytest.skip("Node / jiti not available")
+    script = tmp_path_factory.mktemp("hkreq") / "hk_request_check.cjs"
+    script.write_text(HK_REQUEST_SCRIPT, encoding="utf-8")
+    out = subprocess.run(
+        ["node", str(JITI_CLI), str(script)],
+        cwd=ROOT,
+        env={**os.environ, "QMIS_SRC": str(SRC)},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if out.returncode != 0:
+        pytest.fail(out.stderr[-2000:])
+    return json.loads(out.stdout)
+
+
+@pytest.fixture(scope="module")
+def canteen_request_results(tmp_path_factory):
+    if not JITI:
+        pytest.skip("Node / jiti not available")
+    script = tmp_path_factory.mktemp("cnreq") / "canteen_request_check.cjs"
+    script.write_text(CANTEEN_REQUEST_SCRIPT, encoding="utf-8")
+    out = subprocess.run(
+        ["node", str(JITI_CLI), str(script)],
+        cwd=ROOT,
+        env={**os.environ, "QMIS_SRC": str(SRC)},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if out.returncode != 0:
+        pytest.fail(out.stderr[-2000:])
+    return json.loads(out.stdout)
+
+
+def test_hk_add_request_saves_a_numbered_pending_request(hk_request_results):
+    first = hk_request_results["first"]
+    assert first["success"] is True
+    record = first["record"]
+    assert re.fullmatch(r"REQ-HK-\d{4}-\d{3}", record["requestId"])
+    assert record["title"] == "Mop heads" and record["requestType"] == "Purchase"
+    assert record["status"] == "Pending" and record["requestedBy"] == "HK Desk"
+    assert record["sentTo"] == "JD Operations"
+    assert record["attachments"] == ["q.pdf", "a.pdf"]
+    assert hk_request_results["after"] == hk_request_results["before"] + 2
+    assert hk_request_results["second"]["record"]["requestId"] != record["requestId"]
+    assert hk_request_results["found"]["requestId"] == record["requestId"]
+
+
+def test_hk_add_request_requires_a_type_title_description_and_priority(hk_request_results):
+    assert hk_request_results["missingType"] == "Select a request type."
+
+
+def test_canteen_add_request_saves_a_numbered_pending_request(canteen_request_results):
+    first = canteen_request_results["first"]
+    assert first["success"] is True
+    record = first["record"]
+    assert re.fullmatch(r"REQ-CN-\d{4}-\d{3}", record["requestId"])
+    assert record["title"] == "Rice restock" and record["requestType"] == "Stock"
+    assert record["status"] == "Pending" and record["requestedBy"] == "Canteen Desk"
+    assert canteen_request_results["after"] == canteen_request_results["before"] + 2
+    assert canteen_request_results["found"]["requestId"] == record["requestId"]
+
+
+def test_canteen_add_request_requires_a_type_title_description_and_priority(canteen_request_results):
+    assert canteen_request_results["missingType"] == "Select a request type."
+
+
+@pytest.mark.parametrize(
+    "role_dir",
+    [
+        "HousekeepingManager",
+        "CanteenManager",
+    ],
+)
+def test_hk_canteen_request_pages_save_and_read_saved_records(role_dir):
+    add = _code(f"Pages/{role_dir}/RequestsApprovals/AddRequest.jsx")
+    assert "await addRequest(form" in add and "setRequestModal(true)" in add
+    assert add.index("await addRequest(form") < add.index("setRequestModal(true)")
+    info = _code(f"Pages/{role_dir}/RequestsApprovals/Components/RequestInfo.jsx")
+    assert "defaultValue" not in info
+    assert "value={form.title}" in info
+    view = _code(f"Pages/{role_dir}/RequestsApprovals/ViewRequest.jsx")
+    assert "hydrateRequestsFromApi()" in view
+    assert "REQUESTS.find(" not in view
+    data = _code(f"Pages/{role_dir}/RequestsApprovals/requestsData.js")
+    assert "persistCampusJson" in data
+    assert "export async function addRequest" in data
+    assert "getRequests().find(" in data
+    assert "REQUESTS.find(" not in data
+    list_page = _code(f"Pages/{role_dir}/RequestsApprovals/RequestsApprovalsList.jsx")
+    assert "Loading requests" in list_page
+    assert "Could not load requests from the server" in list_page
 
 
 # --- academic Phase 1: Mark Entry follows the server workflow -------------------------------------------
@@ -566,14 +735,13 @@ def test_coordinator_and_principal_have_marks_and_lesson_plan_approval_routes():
         "/principal/lesson-plan-approval/group/:teacherName/:subject",
     ):
         assert f'path="{path}"' in principal, path
-    sidebar = _read("Common/CommonSidebar/Components/sidebarLinks.js")
-    for path in (
-        "/coordinator/student-evaluation/mark-entry-approval",
-        "/coordinator/lesson-plan-review",
-        "/principal/mark-entry-approval",
-        "/principal/lesson-plan-approval",
+    for export, path in (
+        ("coordinatorSidebarLinks", "/coordinator/student-evaluation/mark-entry-approval"),
+        ("coordinatorSidebarLinks", "/coordinator/lesson-plan-review"),
+        ("principalSidebarLinks", "/principal/mark-entry-approval"),
+        ("principalSidebarLinks", "/principal/lesson-plan-approval"),
     ):
-        assert f'"{path}"' in sidebar, path
+        assert path in _sidebar_destinations(export), path
 
 
 def test_every_approver_uses_the_shared_role_aware_screens():
@@ -676,3 +844,55 @@ def test_no_hardcoded_result_figures_or_demo_class_bypass_remain():
     assert "loadMergedExamRecords()" in schedule and "filterPortalExams" in schedule
     assert "Keep showing campus approved schedules" not in schedule
     assert "<StudentResultDetails studentId={student.id || id} />" in _code("Pages/Teacher/StudentsList/ViewStudent.jsx")
+
+
+# --- #38a list Search / Filters must shrink the table ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "Pages/Gatekeeper/GatePass/GatePassList.jsx",
+        "Pages/JointDirectorAudit/AuditPlanning/AuditPlanningList.jsx",
+        # Batch #38a wires (this pass) — at least three newly shared-helper imports.
+        "Pages/ITSupportManager/SupportTickets/SupportTicketsList.jsx",
+        "Pages/StationeryStoreManager/Inventory/Inventory.jsx",
+        "Pages/FrontOffice/MaterialGatePass/MaterialGatePassList.jsx",
+        "Pages/FrontOffice/GoodsReceivedPass/GoodsReceivedPassList.jsx",
+        "Pages/Librarian/BookManagement/BookList/BookList.jsx",
+        "Pages/Admin/Components/AdminLiveDataList.jsx",
+        "Pages/JointDirectorAudit/AuditConfiguration/AuditTemplates/AuditTemplatesList.jsx",
+        "Pages/JointDirectorAudit/AuditConfiguration/QuestionBank/QuestionBankList.jsx",
+        "Pages/JointDirectorAudit/AuditConfiguration/ScoringRules/ScoringRulesList.jsx",
+        "Pages/JointDirectorAudit/AuditConfiguration/TemplateVersioning/TemplateVersioningList.jsx",
+    ],
+)
+def test_inert_search_pages_wire_filter_list_rows(rel):
+    code = _code(rel)
+    assert "filterListRows" in code
+    assert "setSearch" in code
+    assert "filtered" in code.lower()
+
+
+def test_super_admin_gate_pass_date_filters_are_applied():
+    data = _code("Pages/SuperAdmin/GatePass/gatePassData.js")
+    assert "fromDate" in data and "toDate" in data
+    list_page = _code("Pages/SuperAdmin/GatePass/GatePassList.jsx")
+    assert "fromDate, toDate" in list_page or "fromDate,toDate" in list_page.replace(" ", "")
+
+
+def test_list_filtering_helper_node_unit_suite():
+    """Pure helper coverage via `node --test` (no React)."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is not available")
+    suite = SRC / "Common" / "listFiltering.test.mjs"
+    assert suite.is_file()
+    result = subprocess.run(
+        [node, "--test", str(suite)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

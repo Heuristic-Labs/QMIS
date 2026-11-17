@@ -8,6 +8,171 @@ New days go at the top. Older days stay below so the history is in one file.
 
 ---
 
+## 17 November 2026 — Remaining partial closure (HK/Canteen, #34, #38a, #42)
+
+**Status:** Local implementation and testing only. No commit, push, deploy or production data change. Stash `wip-before-heuristic-main-ff` preserved; HEAD remains `02589d4`.
+
+### Done
+- **Housekeeping / Canteen Add Request:** Save no longer opens an empty success modal. Forms are controlled, validate, and persist through `campusJsonStore` to ops `hk-requests` / `canteen-requests` (same path as IT). Lists and views hydrate from the API; JD department-requests inbox can list, decide, and notify.
+- **#34 Delete authorization:** Inventory of 113 Delete/Remove surfaces written to `docs/_audit_extracts/_delete_authorization_inventory.json`. High-risk live API lists gated with `canShowDeleteOption`; Material Gate Pass and Activities now await server delete and surface errors. Super Admin “delete request” path stays deferred (no backend contract).
+- **#38a Search / Filters:** Gatekeeper Gate Pass List, JD Audit Planning, and Super Admin gate-pass date filters wired; plus a batch of 12 more lists (tickets, inventory, MGP/GRP, library, Admin live transport lists, IT requests, JD audit config lists) via `filterListRows`. Inventory: `docs/_audit_extracts/_inert_search_batch.json`.
+- **#42 File fields:** HomeFun, Study Materials, Sample Questions, and Lesson Plans upload real files (`home-fun-attachment`, `study-material-attachment`, `sample-question-attachment`, `lesson-plan-attachment`) when API mode is on. FO Admission / Enquiry profile photos upload via `/files` with PNG/JPG/PDF signature checks. Demo-only ProofUpload clones left deferred.
+
+### Still open / deferred
+- #51 task create for Canteen / IT / HR / File Room / CCTV needs school hierarchy decisions.
+- Super Admin delete-request workflow (no backend).
+- Remaining inert search shells (~14 deferred), remaining ProofUpload clones, Unit Test form uploads.
+- Client-decision items from the master closure report (escalation targets, grading bands, etc.) unchanged.
+
+### Tests (this day)
+- Focused suites for department requests, file fields, gate-pass approvals, and frontend static checks were green after a lesson-plan static assertion was updated for attachment-before-submit.
+- Full suite: **1031 passed**, 35 skipped, 0 failed (see `reports/testing-report.md`).
+
+---
+
+## 14 November 2026 — P0 data integrity and security stabilisation
+
+**Status:** Local implementation and testing only. No commit, push, deploy or production data change.
+
+### Done
+- Test integrity: payment stub now only works in development (production code no longer reads a test env var); loosened tests restored to exact checks; TC tests approve NOCs through the API; delete test proves 403.
+- ATR pages (Process and Quality) can no longer overwrite server records with demo data; loading / error / empty states added; a store-level guard blocks whole-collection saves until data has loaded.
+- Removed silent "saved locally" fallbacks (register pages, book requests, product requests, finance flush, transport fee bill, academics store, ticket updates); success shows only after the server confirms.
+- Fee tabs (Defaulters, Receipts, Concessions) now use live Finance data only; 34 sample-only pages can no longer export fake rows; Excel export is real .xlsx and PDF export opens again.
+- Store product requests: server-assigned numbers, idempotent submit, department isolation, no approve/issue by requesters, issue requires approval, Maintenance history visible again.
+- Enrolment fee gate: no name-only receipt match, no form "Waived"/text-zero bypass, receipts must be settled and cover the fee; Finance-only waiver with reason and audit log (new Account Head page).
+- Tickets: departments see and update only their own tickets, no bulk replace/delete, append-only history, owning department notified.
+
+### Done (afternoon) — final P0 financial security and verification
+- Receipts can now only come from Finance desk collection or a verified online payment. Saving Finance data can no longer add, change or delete receipts (Admin included), and Finance data with receipts cannot be reset.
+- Admin, Super Admin and Managing Director can no longer record desk payments. The portal "paid by UPI" shortcut is closed.
+- Online payments are checked against the order the server created (amount, student, instalments, order ID), so they cannot be confirmed twice.
+- Every receipt records who issued it and how. A server-only receipt record and an audit-log entry back this, and the Receipts tab and exports show it as "Recorded By".
+- The admission fee gate trusts only those server receipts. Bounced cheques stop counting. Receipt numbers never repeat. Registration Fee Waivers work as before.
+- Audit execution screen (Process and Quality): edits typed during a save are no longer lost, and observations now reach the observations register. Repeated observation numbers no longer overwrite another audit's ATR. My Audits always loads.
+- Store requests: 30 simultaneous requests from 5 departments all succeed with unique numbers, and double submits create one request. Before the fix, 7 of 30 failed and duplicates were created.
+- Verified real Excel and PDF exports: the files open, columns and values match the server, there's no demo data, and role limits hold.
+- Reports: `docs/QMIS_FINAL_P0_FINANCIAL_SECURITY_REPORT.md`, `docs/QMIS_FINAL_P0_BROWSER_UAT_REPORT.md`, `docs/QMIS_FINAL_P0_RELEASE_READINESS.md`.
+
+### Still open
+- Instalments, transactions and payment links are still editable through Finance data saves (no receipts, fee gate unaffected). Observation numbers are still allocated in the browser.
+- Live Razorpay sandbox test, staging run, and school confirmation of role decisions are needed before production.
+- P1: gate pass approvals, Goods Received Pass, TC NOC override, auditor uploads, audit recipient model.
+
+### Done (evening) — application-wide closure of the 43 issue items
+- Result: 6 items verified in the browser, 30 verified by automated tests, 3 implemented, 4 still partial, none fully blocked. Full detail is in `docs/QMIS_43_ISSUE_IMPLEMENTATION_MATRIX.md`.
+- **Approvals:**
+  - Principal and Parent gate-pass and hostel decisions now save, with who decided and when.
+  - Admin can override a TC clearance, with a reason and an audit entry.
+  - Transport decisions reach the driver's request.
+  - The Joint Director has an inbox for department requests.
+  - The purchase chain can no longer be self-approved.
+- **Operations:**
+  - Lost & Found works end to end.
+  - Library limits are enforced by the server.
+  - Store receiving is reconciled against the Given entry.
+  - Staff can apply for relieving on their own record.
+  - Tasks and tickets accept real file attachments.
+  - Group messaging added.
+- **Academics:**
+  - Timetable delete and edit fixed; duplicate teacher allocations refused.
+  - Extended class saves.
+  - Coordinators schedule exams only in their grade band.
+  - Report cards and analytics come from published marks.
+  - Attendance syncs from biometric punches without duplicates.
+- **Navigation:**
+  - One menu for Teacher and Coordinator.
+  - 17 operational portals gained Communication, Calendar, Notifications and Leave.
+  - New header page search.
+  - Search, filters and pagination on 44 list pages.
+  - Every menu link checked.
+- **Found in browser testing and fixed:** the ticket page could reset a status the user had just picked.
+- **Needs the school's decision:** escalation targets and task assigners for operational roles; grading bands and the term mapping for report cards.
+
+### Done — audit module (Process and Quality auditors)
+- Process and Quality auditors still cannot read or change each other's records; reports, schedules, ATRs and drafts are also limited to the user's own campus (now covered by tests).
+- Components & Rubrics: each component now belongs to one stream. A Process save no longer deletes Quality components, and the four rubric levels are saved and edited separately. The server records who created each schedule and component.
+- Audit Schedule: the save now waits for the server and shows an error if it fails. The component list loads from saved components (no fixed list), and no demo schedules appear while the server is in use.
+- Create Observation: the Component dropdown shows the components saved for the selected schedule. Grade, Section and Subject can be cleared and stay blank. The reference number can be edited, and blank defaults to the observation ID. Attachments are really uploaded.
+- Recipient workflow: the recipient is now a department-head role. That department head is notified, sees only observations assigned to them, and submits the corrective action with evidence for their own observations only. The auditor is notified, and auditor saves cannot overwrite or delete the department's response.
+- Evidence uploads: auditors (and the recipient, for their own observation) can upload PDF, PNG, JPG, Word, Excel or MP4 files. Files whose contents don't match the extension are refused. Process and Quality evidence cannot be downloaded across streams.
+- Compliance Reports (Process and Quality) are calculated from executed audits and observations, with department, schedule and date filters. The fixed sample percentages are gone.
+
+### Still open (audit)
+- The department-head "Audit observations" page is built but not yet linked in routes or the sidebar (those files belong to another workstream).
+- The Execute Audit inline "Assign To" field still uses names rather than department roles.
+- Auditor ATR pages do not yet show the department's submitted response.
+
+### Done — exams, report cards, analytics, CA/RCT access
+- Exam timetables: teachers, parents and students cannot create, edit or submit them (checked directly on the API). Coordinators can only schedule classes in their own grade band and only edit their own timetables. Only the Director can approve or deny. An approved timetable cannot be submitted again, and a timetable that already has marks can no longer be edited.
+- The Principal create/edit screen no longer reads or writes browser storage when the live API is on. A draft now shows "Not submitted" instead of "Pending".
+- Report cards are now generated by the server from published marks for the term's exam types. They show subject totals, the A+ to F grade, pass/fail at 33 %, and the overall result. The Director's exam weightage is applied when it is set. The Principal Report Cards page uses this.
+- Grade-wise analytics are now calculated on the server, limited to each user's classes. The parent and student analytics page now shows the child's real published results instead of made-up "Grade 10-A" figures.
+- New tests: `test_exams_reportcards_analytics.py` (17 passed; exact report-card and analytics numbers). The 18 related exam, marks, results and portal suites also pass (116 passed).
+
+### Still open (exams)
+- The school must confirm the grading bands and pass rule (taken from the existing result screens) and how terms map to exam types.
+- Teachers can still enter marks for sections they are not allocated to. Turning on that check would change three existing test setups and needs a decision.
+- CA/RCT record rights are not checked per subject or per owner within a class (that code belongs to the academics-collections workstream).
+
+---
+
+## 13 November 2026 — Remaining work audit (source-based) and closure plan
+
+**Status:** Audit and planning only. No application code, database, commit, push or deploy changes.
+
+### Done
+- Re-verified 18 "completed" items against code and tests on `main` @ `02589d4`: 3 test-verified, 4 implemented-not-verified, 11 partial; none browser-verified at workflow level.
+- Audited search/filters (119 inert search pages), exports (221 sites; 37 export demo data, 21 export nothing; shared PDF/Excel defects), navigation (1 broken link, orphan routes), and the create/receive matrix.
+- Found regressions from `02589d4`: silent localStorage fallback hiding 403s, gate-pass approval pages blocked by backend, Lost & Found added without backend access, TC NOC can stall, product-request ownership gap, test env leak.
+- Wrote `docs/QMIS_REMAINING_WORK_MASTER_AUDIT.md`, `QMIS_ROLE_WORKFLOW_GAP_MATRIX.md`, `QMIS_SEARCH_EXPORT_NAVIGATION_AUDIT.md`, `QMIS_CREATE_RECEIVE_PERMISSION_MATRIX.md`, with a P0–P3 plan.
+
+### Still open
+- Earlier closure reports over-stated several items; the master audit supersedes them.
+- No tests run today (no code changed).
+
+---
+
+## 13 November 2026 — Client-friendly easy data-entry pack
+
+**Status:** Local artifacts only. Original technical audit files left unchanged.
+
+### Done
+- Created `local/client_data_audit/client_friendly/`: easy Excel form (40 sheets), PDF guide, README.
+- Academic (blue) / Non-Academic (green) tabs, samples vs green entry rows, 53 dropdowns, relationship + import-limit sheets.
+- Excluded secrets, conductor-as-master, confidential file bodies; fee sheet marked not payment proof.
+
+---
+
+## 13 November 2026 — Client master data Excel audit pack
+
+**Status:** Local artifacts only. No DB write, deploy, commit, or production touch.
+
+### Done
+- Inspected 56 relational tables (600 columns), 87 ops + 10 academics + 44 campus-audit collections.
+- Generated client Grade 1/2 demo workbook + field-mapping workbook + 3 markdown reports under `local/client_data_audit/`.
+- Documented NOT IMPLEMENTED gaps (Medium, universal Excel import, sheet Paid ≠ payment proof) and HK/Maint separation.
+
+### Still open / client clarifications
+- Confirm academic year label and Grade naming convention.
+- No bulk Excel importer in app — pack is collection/demo template only.
+
+---
+
+## 12 November 2026 — WhatsApp / tracker closure refresh
+
+**Status:** Documents updated against Heuristic `main` @ `02589d4`. No new production deploy.
+
+### Done
+- Re-scored all 38 tracker IDs in `docs/QMIS_FINAL_BUG_CLOSURE_REPORT.md` (verified fixed 10 → **24**).
+- Wrote `reports/whatsapp-checklist-closure.md` — closed vs still-open map for the full client WhatsApp list.
+- Updated Store/Library/TC slice remaining-gaps section to match post-triage green suite.
+
+### Still open (honest)
+- #7 / #33 nav consistency; campus-wide search/filters; ~18 export shells; Raise Ticket multi-select; Create/Receive completeness; Activity merge; shared-deviation escalate action.
+
+---
+
 ## 12 November 2026 — Full Regression Triage and Release Readiness
 
 **Status:** Local verification only. No commit/push/deploy.

@@ -34,6 +34,18 @@ export async function upsertAttendanceApi(payload) {
     })
 }
 
+/**
+ * Admin / HR: convert stored biometric punches into attendance now (server-side, idempotent).
+ * ``window`` = { date } or { fromDate, toDate } (YYYY-MM-DD); empty = today (campus time).
+ * Resolves to the run summary: { students: {created, updated, unchanged, manualKept}, staff, skippedCount, ... }.
+ */
+export async function runAttendanceSyncApi(window = {}) {
+    return apiRequest('/attendance/sync', {
+        method: 'POST',
+        body: window,
+    })
+}
+
 /** @returns {Promise<Record<string, string>>} P/A/H/HD map */
 export async function studentAttendanceCalendarApi(studentId, year, month) {
     return apiRequest(`/attendance/students/${studentId}/calendar?year=${year}&month=${month}`)

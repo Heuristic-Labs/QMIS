@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { updateAuditStatus } from '../MyAudits/myAuditsData'
-import { upsertObservation } from '../../Observations/observationsData'
-import { upsertCapaRecord } from '../../CorrectiveActions/ActionTakenReports/atrData'
+import { getObservations, upsertObservation, hydrateFromApi as hydrateObservationsFromApi } from '../../Observations/observationsData'
+import { toast } from 'react-toastify'
+import { getAtrRecords, hydrateFromApi as hydrateAtrFromApi, upsertCapaRecord } from '../../CorrectiveActions/ActionTakenReports/atrData'
 import { appendAuditHistory } from '../AuditHistory/auditHistoryData'
 import AuditWorkspaceHeader from './Components/AuditWorkspaceHeader'
 import DepartmentInfoCard from './Components/DepartmentInfoCard'
@@ -73,7 +74,7 @@ const ExecuteAudit = () => {
     useEffect(() => {
         let cancelled = false
         ;(async () => {
-            await hydrateFromApi()
+            await Promise.all([hydrateFromApi(), hydrateAtrFromApi(), hydrateObservationsFromApi()])
             if (cancelled) return
             const loaded = loadExecuteAuditDraft(auditId)
             setDraft(loaded)
@@ -115,8 +116,11 @@ const ExecuteAudit = () => {
                 setSaveError(result.message || 'Audit draft save failed')
             } else {
                 setSaveError('')
-                setDraft(result.draft)
-                draftRef.current = result.draft
+                // Edits typed while the save was in flight are newer than the saved copy; keep them.
+                if (draftRef.current === saved) {
+                    setDraft(result.draft)
+                    draftRef.current = result.draft
+                }
             }
             return result.draft || saved
         }
@@ -211,6 +215,13 @@ const ExecuteAudit = () => {
         })
     }
 
+    const nextObservationNumber = () =>
+        generateObservationNumber([
+            ...getObservations().flatMap((item) => [item.observationId, item.id]),
+            ...getAtrRecords().map((item) => item.observationId),
+            ...draftRef.current.observations.map((item) => item.observationNumber),
+        ])
+
     const syncObservationCollection = (obs, { submitted = false } = {}) => {
         const header = draftRef.current.header
         const location = [header.building, header.area].filter(Boolean).join(' — ') || header.campus
@@ -237,6 +248,9 @@ const ExecuteAudit = () => {
             status: submitted ? 'Assigned' : 'Open',
             auditStream: 'QUALITY',
         })
+        if (record.saveBlocked) {
+            toast.error(`Observation ${record.observationId || ''} was not added to the register: ${record.message} Refresh and save again.`)
+        }
 
         let capa = null
         if (submitted && obs.assignTo && obs.dueDate) {
@@ -252,6 +266,10 @@ const ExecuteAudit = () => {
                 title: obs.title,
                 evidence: obs.evidence,
             })
+            if (capa?.saveBlocked) {
+                toast.error(`CAPA for ${record.observationId} was not saved: ${capa.message} Refresh and submit again.`)
+                capa = null
+            }
         }
 
         return { record, capa }
@@ -265,7 +283,7 @@ const ExecuteAudit = () => {
                 ...obs,
                 saved: true,
                 status: 'Pending Assignment',
-                observationNumber: obs.observationNumber || generateObservationNumber(),
+                observationNumber: obs.observationNumber || nextObservationNumber(),
                 auditReference: obs.auditReference || current.header.auditNumber,
             }
             const { record } = syncObservationCollection(withMeta, { submitted: false })
@@ -291,7 +309,7 @@ const ExecuteAudit = () => {
                 submitted: true,
                 status: 'Assigned',
                 assignedDate: formatAssignedDate(),
-                observationNumber: obs.observationNumber || generateObservationNumber(),
+                observationNumber: obs.observationNumber || nextObservationNumber(),
                 auditReference: obs.auditReference || current.header.auditNumber,
             }
             const { record, capa } = syncObservationCollection(withMeta, { submitted: true })
@@ -319,7 +337,7 @@ const ExecuteAudit = () => {
         current.observations.forEach((obs) => {
             if (!obs.title?.trim()) return
             if (!obs.observationNumber) {
-                obs.observationNumber = generateObservationNumber()
+                obs.observationNumber = nextObservationNumber()
             }
             const { record, capa } = syncObservationCollection(
                 {
